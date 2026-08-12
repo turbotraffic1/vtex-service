@@ -1,12 +1,8 @@
-import type {
-  ClientsConfig,
-  ServiceContext,
-  RecorderState,
-  Cached,
-} from '@vtex/api'
-import { LRUCache, method, Service } from '@vtex/api'
+import type { ClientsConfig, ServiceContext, RecorderState } from '@vtex/api'
+import { method, Service } from '@vtex/api'
 
 import { Clients } from './clients'
+import type { CatalogProxyRequestState } from './contracts/catalogProxy'
 import {
   keywordValidate,
   keywordGetter,
@@ -15,23 +11,21 @@ import {
   versionGetter,
   sitemapGetter,
 } from './middlewares'
+import { catalogProxyServiceRoutes } from './middlewares/proxy'
+import { observeVtexRoute } from './observability'
 
-const TIMEOUT_MS = 80000
-const memoryCache = new LRUCache<string, Cached>({ max: 50 })
-
-metrics.trackCache('keywordFetcher', memoryCache)
-metrics.trackCache('xmlFetcher', memoryCache)
-metrics.trackCache('sitemapFetcher', memoryCache)
+const LEGACY_CLIENT_TIMEOUT_MS = 15_000
 
 const clients: ClientsConfig<Clients> = {
   implementation: Clients,
   options: {
     default: {
-      retries: 50,
-      timeout: TIMEOUT_MS,
+      retries: 2,
+      timeout: LEGACY_CLIENT_TIMEOUT_MS,
     },
-    status: {
-      memoryCache,
+    apps: {
+      retries: 1,
+      timeout: 3_000,
     },
   },
 }
@@ -39,23 +33,51 @@ const clients: ClientsConfig<Clients> = {
 declare global {
   type Context = ServiceContext<Clients, State>
   interface State extends RecorderState {
-    keyword: string
+    catalogProxy?: CatalogProxyRequestState
   }
 }
+
 export default new Service({
   clients,
   routes: {
     versionFetcher: method({
-      GET: [versionGetter],
+      GET: [
+        observeVtexRoute({
+          route: 'legacy.version',
+          operation: 'version.get',
+        }),
+        versionGetter,
+      ],
     }),
     keywordFetcher: method({
-      GET: [keywordValidate, keywordGetter],
+      GET: [
+        observeVtexRoute({
+          route: 'legacy.keyword',
+          operation: 'keyword.get',
+        }),
+        keywordValidate,
+        keywordGetter,
+      ],
     }),
     sitemapFetcher: method({
-      GET: [sitemapGetter],
+      GET: [
+        observeVtexRoute({
+          route: 'legacy.sitemap',
+          operation: 'sitemap.get',
+        }),
+        sitemapGetter,
+      ],
     }),
     xmlFetcher: method({
-      GET: [xmlValidate, xmlGetter],
+      GET: [
+        observeVtexRoute({
+          route: 'legacy.xml',
+          operation: 'xml.get',
+        }),
+        xmlValidate,
+        xmlGetter,
+      ],
     }),
+    ...catalogProxyServiceRoutes,
   },
 })

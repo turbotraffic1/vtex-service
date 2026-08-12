@@ -1,0 +1,162 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "title": "Fleet overview",
+      "type": "link",
+      "url": "/d/turbotraffic-vtex-fleet"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "sum by (account, operation) (rate(turbotraffic_vtex_upstream_requests_total{dependency=~\"catalog|messages\",account=~\"$account\"}[5m]))",
+          "legendFormat": "{{account}} / {{operation}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Catalog and Messages volume",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Upstream throttles come from dependency.completed events; local guard rejections come from request.completed events.",
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "sum by (account) (rate(turbotraffic_vtex_upstream_requests_total{dependency=~\"catalog|messages\",outcome=\"upstream_rate_limited\",account=~\"$account\"}[5m]))",
+          "legendFormat": "{{account}} / upstream",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (account) (rate(turbotraffic_vtex_http_requests_total{route=~\"catalog[.].+\",outcome=\"local_rate_limited\",account=~\"$account\"}[5m]))",
+          "legendFormat": "{{account}} / local",
+          "refId": "B"
+        }
+      ],
+      "title": "Throttle events: upstream vs local",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Materialized from dependency.completed durationMs for VTEX Catalog calls.",
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le, account, operation) (rate(turbotraffic_vtex_upstream_request_duration_seconds_bucket{dependency=\"catalog\",account=~\"$account\"}[5m])))",
+          "legendFormat": "{{account}} / {{operation}} / p50",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, account, operation) (rate(turbotraffic_vtex_upstream_request_duration_seconds_bucket{dependency=\"catalog\",account=~\"$account\"}[5m])))",
+          "legendFormat": "{{account}} / {{operation}} / p95",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, account, operation) (rate(turbotraffic_vtex_upstream_request_duration_seconds_bucket{dependency=\"catalog\",account=~\"$account\"}[5m])))",
+          "legendFormat": "{{account}} / {{operation}} / p99",
+          "refId": "C"
+        }
+      ],
+      "title": "Catalog latency p50 / p95 / p99",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "description": "Inspect fixed-field upstream_rate_limited completion events. The sync engine receives Retry-After directly in the proxy response; it is intentionally absent from fleet telemetry.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "id": 4,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showCommonLabels": false,
+        "showLabels": false,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "expr": "{service_name=\"turbotraffic-vtex\"} | json | account=~\"$account\" | outcome=\"upstream_rate_limited\"",
+          "refId": "A"
+        }
+      ],
+      "title": "Upstream 429 events",
+      "type": "logs"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["turbotraffic", "vtex", "catalog", "quota"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": true, "text": "All", "value": "$__all" },
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "definition": "label_values(turbotraffic_vtex_upstream_requests_total{dependency=~\"catalog|messages\"}, account)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Account",
+        "multi": true,
+        "name": "account",
+        "options": [],
+        "query": {
+          "query": "label_values(turbotraffic_vtex_upstream_requests_total{dependency=~\"catalog|messages\"}, account)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": { "from": "now-6h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "TurboTraffic VTEX — Catalog quota",
+  "uid": "turbotraffic-vtex-catalog-quota",
+  "version": 1,
+  "weekStart": ""
+}

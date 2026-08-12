@@ -1,0 +1,109 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "title": "Fleet overview",
+      "type": "link",
+      "url": "/d/turbotraffic-vtex-fleet"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "sum by (errorKind, outcome) (count_over_time({service_name=\"turbotraffic-vtex\"} | json | account=~\"$account\" | route=~\"$route\" | outcome!=\"success\" [$__interval]))",
+          "legendFormat": "{{errorKind}} / {{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Error kind and outcome frequency",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "h": 12, "w": 14, "x": 0, "y": 8 },
+      "id": 2,
+      "options": {
+        "dedupStrategy": "signature",
+        "enableLogDetails": true,
+        "prettifyLogMessage": true,
+        "showCommonLabels": false,
+        "showLabels": false,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "expr": "{service_name=\"turbotraffic-vtex\"} | json | account=~\"$account\" | route=~\"$route\" | outcome!=\"success\"",
+          "refId": "A"
+        }
+      ],
+      "title": "Fixed-field errors (traceId and correlationId included)",
+      "type": "logs"
+    },
+    {
+      "datasource": { "type": "tempo", "uid": "${DS_TEMPO}" },
+      "gridPos": { "h": 12, "w": 10, "x": 14, "y": 8 },
+      "id": 3,
+      "targets": [
+        {
+          "query": "{ resource.service.name = \"turbotraffic-vtex\" && status = error }",
+          "queryType": "traceql",
+          "refId": "A"
+        }
+      ],
+      "title": "Error traces",
+      "type": "traces"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["turbotraffic", "vtex", "errors"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": true, "text": "All", "value": ".*" },
+        "hide": 0,
+        "includeAll": false,
+        "label": "Account regex",
+        "name": "account",
+        "options": [],
+        "query": ".*",
+        "skipUrlSync": false,
+        "type": "textbox"
+      },
+      {
+        "current": { "selected": true, "text": "All", "value": ".*" },
+        "hide": 0,
+        "includeAll": false,
+        "label": "Route regex",
+        "name": "route",
+        "options": [],
+        "query": ".*",
+        "skipUrlSync": false,
+        "type": "textbox"
+      }
+    ]
+  },
+  "time": { "from": "now-6h", "to": "now" },
+  "timezone": "browser",
+  "title": "TurboTraffic VTEX — Error explorer",
+  "uid": "turbotraffic-vtex-errors",
+  "version": 1
+}

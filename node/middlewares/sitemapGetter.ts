@@ -1,3 +1,5 @@
+import { observeVtexDependency } from '../observability'
+
 export async function sitemapGetter(
   ctx: Context,
   next: () => Promise<unknown>
@@ -9,7 +11,23 @@ export async function sitemapGetter(
   } = ctx
 
   try {
-    const { data, errorRedirectUrl, success } = await fetch.getSitemapHtml()
+    const { data, errorRedirectUrl, success } = await observeVtexDependency(
+      ctx,
+      {
+        route: 'legacy.sitemap',
+        operation: 'sitemap.get',
+        dependency: 'turbotraffic',
+        classifyResult: (result) =>
+          result.success
+            ? { status: 200, outcome: 'success', errorKind: 'none' }
+            : {
+                status: 200,
+                outcome: 'upstream_error',
+                errorKind: 'upstream',
+              },
+      },
+      () => fetch.getSitemapHtml()
+    )
 
     if (!success) {
       response.status = 301

@@ -1,58 +1,46 @@
-# TurboTraffic Service - VTEX
+# TurboTraffic VTEX service
 
-## Descripción del proyecto
+VTEX IO service for the existing TurboTraffic storefront routes and a new,
+allow-listed Catalog and translations proxy. It runs on VTEX Node builder
+`7.x`, the latest VTEX-supported runtime (Node.js 20).
 
-Servicio en node para la conexión e indexación de turbotraffic desarrollado para tiendas VTEX
+The modernization keeps the existing public contract intact:
 
-<br/>
+- `GET /t/version`
+- `GET /t/:keyword`
+- `GET /t/xmls/:index`
+- `GET /t/sitemap`
 
-## Requerimientos
+The proxy is disabled until TurboTraffic's Ed25519 public verification keys are
+configured. Its routes, JWT contract, scopes, limits, and rotation procedure are
+defined in [Proxy contract](proxy-contract.md).
 
-- Tener acceso al ambiente **master** de tu página.
-- Validar que tengas tus keywords publicadas.
+Operational telemetry, Grafana dashboards, alerts, and production prerequisites
+are described in [Operations runbook](operations-runbook.md) and
+[Observability integration](observability-integration.md).
 
-<br/>
+## Workspace validation
 
-## Instalación
+Link the local candidate in a development workspace:
 
-Debes crear un ambiente de producción
-
-```
-vtex use {workspaceName} --production
-```
-
-Instalar el servicio en el ambiente de pruebas
-
-```
-vtex install estrategiamicpartnerco.turbotraffic-app
-```
-
-Verifica que funcione
-
-```
-https://{workspaceName}--{vendor}.myvtex.com/t/version
+```sh
+vtex use {developmentWorkspaceName}
+vtex link
 ```
 
-**¿Todo en orden?**
+VTEX does not allow `vtex link` in production workspaces. Once a beta exists,
+create a production workspace and install its exact version for the canary:
 
-Instálalo en el workspace **master**
-
-```
-vtex use master && vtex install estrategiamicpartnerco.turbotraffic-app
-```
-
-<br/>
-
-## Ejecución
-
-Si la instalación fue exitosa puedes validar en tu sitio web público
-
-```
-https://tupagina.com/t/version
+```sh
+vtex use {productionWorkspaceName} --production
+vtex install estrategiamicpartnerco.turbotraffic-app@{exactBetaVersion}
 ```
 
-<br/>
+Do not use a bare `vtex install` for candidate validation because that resolves
+the published stable app.
 
-## Autor
+Verify the four legacy routes, Catalog permissions, proxy authentication and
+account isolation, throttling, and telemetry. Promotion and rollback gates are
+defined in the repository's `IMPLEMENTATION_PLAN.md`.
 
-Alejandro González Serna - development@turbotraffic.com
+Support: development@turbotraffic.com

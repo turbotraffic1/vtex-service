@@ -4,7 +4,10 @@
   "license": "UNLICENSED",
   "scripts": {
     "lint": "eslint --ext js,jsx,ts,tsx .",
-    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json}\""
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json}\"",
+    "test": "yarn --cwd node test",
+    "verify": "yarn lint && yarn format:check && yarn --cwd node lint && yarn --cwd node test"
   },
   "husky": {
     "hooks": {
@@ -21,14 +24,16 @@
     ]
   },
   "devDependencies": {
-    "@types/node": "^12.12.21",
-    "@vtex/danger": "^0.2.7",
-    "@vtex/prettier-config": "^0.3.6",
-    "eslint": "^7.16.0",
-    "eslint-config-vtex": "^12.9.3",
-    "husky": "^4.3.6",
-    "lint-staged": "^10.5.3",
-    "prettier": "^2.2.1",
-    "typescript": "^3.7.5"
-  }
+    "@types/node": "20.19.43",
+    "@vtex/danger": "0.3.0",
+    "@vtex/prettier-config": "1.0.0",
+    "eslint": "8.57.1",
+    "eslint-config-vtex": "15.1.0",
+    "husky": "4.3.8",
+    "lint-staged": "10.5.4",
+    "prettier": "2.8.8",
+    "tsx": "4.23.12",
+    "typescript": "5.5.3"
+  },
+  "packageManager": "yarn@1.22.22"
 }

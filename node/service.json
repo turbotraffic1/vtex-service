@@ -1,9 +1,9 @@
 {
   "memory": 512,
-  "ttl": 900000,
-  "timeout": 900000,
+  "ttl": 60,
+  "timeout": 60,
   "minReplicas": 10,
-  "maxReplicas": 50,
+  "maxReplicas": 40,
   "workers": 4,
   "routes": {
     "versionFetcher": {
@@ -20,6 +20,38 @@
     },
     "sitemapFetcher": {
       "path": "/t/sitemap",
+      "public": true
+    },
+    "catalogProducts": {
+      "path": "/_v/turbotraffic/catalog/products",
+      "public": true
+    },
+    "catalogProductOffers": {
+      "path": "/_v/turbotraffic/catalog/products/:productId/offers",
+      "public": true
+    },
+    "catalogSku": {
+      "path": "/_v/turbotraffic/catalog/skus/:skuId",
+      "public": true
+    },
+    "catalogProduct": {
+      "path": "/_v/turbotraffic/catalog/products/:productId",
+      "public": true
+    },
+    "catalogProductTranslations": {
+      "path": "/_v/turbotraffic/catalog/translations/products/:productId",
+      "public": true
+    },
+    "catalogSkuTranslations": {
+      "path": "/_v/turbotraffic/catalog/translations/skus/:skuId",
+      "public": true
+    },
+    "catalogMessageLanguages": {
+      "path": "/_v/turbotraffic/catalog/translations/messages/languages",
+      "public": true
+    },
+    "catalogMessageTranslate": {
+      "path": "/_v/turbotraffic/catalog/translations/messages/translate",
       "public": true
     }
   }

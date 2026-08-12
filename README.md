@@ -1,58 +1,59 @@
-# TurboTraffic Service - VTEX
+# TurboTraffic VTEX service
 
-## Descripción del proyecto :page_facing_up:
+VTEX IO service for TurboTraffic storefront delivery plus an authenticated,
+read-only Catalog/translation proxy. The app targets the latest VTEX-supported
+runtime: Node builder `7.x` (Node.js 20).
 
-Servicio en node para la conexión e indexación de turbotraffic desarrollado para tiendas VTEX
+The original public routes remain compatible:
 
-<br/>
+- `GET /t/version`
+- `GET /t/:keyword`
+- `GET /t/xmls/:index`
+- `GET /t/sitemap`
 
-## Requerimientos :memo:
+The new proxy is documented in [docs/proxy-contract.md](docs/proxy-contract.md).
+It fails closed until TurboTraffic Ed25519 public verification keys are
+configured. Optional fleet observability, Grafana assets, and incident handling
+are documented in [docs/operations-runbook.md](docs/operations-runbook.md).
+The complete implementation and rollout plan is in
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
-- Tener acceso al ambiente **master** de tu página.
-- Validar que tengas tus keywords publicadas.
+## Local verification
 
-<br/>
+Use Node.js 20 and Yarn 1.22.22:
 
-## Instalación :house_with_garden:
-
-Debes crear un ambiente de producción
-
-```
-vtex use {workspaceName} --production
-```
-
-Instalar el servicio en el ambiente de pruebas
-
-```
-vtex install estrategiamicpartnerco.turbotraffic-app
-```
-
-Verifica que funcione
-
-```
-https://{workspaceName}--{vendor}.myvtex.com/t/version
+```sh
+yarn install --frozen-lockfile
+yarn lint
+cd node
+yarn install --frozen-lockfile
+yarn lint
+yarn test
 ```
 
-**¿Todo en orden?**
+## VTEX workspace validation
 
-Instálalo en el workspace **master**
+Link the local candidate in a development workspace first:
 
-```
-vtex use master && vtex install estrategiamicpartnerco.turbotraffic-app
-```
-
-<br/>
-
-## Ejecución :zap:
-
-Si la instalación fue exitosa puedes validar en tu sitio web público
-
-```
-https://tupagina.com/t/version
+```sh
+vtex use {developmentWorkspaceName}
+vtex link
 ```
 
-<br/>
+VTEX does not allow `vtex link` in production workspaces. After a beta has been
+published, create a production workspace and install that exact beta version:
 
-## Autor :copyright:
+```sh
+vtex use {productionWorkspaceName} --production
+vtex install estrategiamicpartnerco.turbotraffic-app@{exactBetaVersion}
+```
 
-Alejandro González Serna - development@turbotraffic.com
+A bare `vtex install` would install the currently published stable app, not the
+candidate you are validating.
+
+Verify `https://{workspaceName}--{account}.myvtex.com/t/version`, the other
+legacy routes, Catalog permissions, proxy authentication, and telemetry. Only
+after the canary gates in the plan pass should the stable app be installed in
+`master`.
+
+Support: development@turbotraffic.com

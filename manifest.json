@@ -1,14 +1,16 @@
 {
   "name": "turbotraffic-app",
   "vendor": "estrategiamicpartnerco",
-  "version": "6.5.0",
+  "version": "6.6.0",
   "title": "Turbotraffic app",
   "description": "Indexation app for turbotraffic",
   "mustUpdateAt": "2025-05-29",
   "categories": [],
-  "dependencies": {},
+  "dependencies": {
+    "vtex.messages": "1.x"
+  },
   "builders": {
-    "node": "6.x",
+    "node": "7.x",
     "docs": "0.x"
   },
   "credentialType": "absolute",
@@ -17,8 +19,72 @@
       "name": "outbound-access",
       "attrs": {
         "host": "api.turbotraffic.com",
-        "path": "*"
+        "path": "/consult/*"
       }
+    },
+    {
+      "name": "outbound-access",
+      "attrs": {
+        "host": "api.turbotraffic.com",
+        "path": "/telemetry/v1/vtex/events"
+      }
+    },
+    {
+      "name": "outbound-access",
+      "attrs": {
+        "host": "portal.vtexcommercestable.com.br",
+        "path": "/api/catalog_system/pvt/products/GetProductAndSkuIds"
+      }
+    },
+    {
+      "name": "outbound-access",
+      "attrs": {
+        "host": "portal.vtexcommercestable.com.br",
+        "path": "/api/catalog_system/pvt/products/productget/*"
+      }
+    },
+    {
+      "name": "outbound-access",
+      "attrs": {
+        "host": "portal.vtexcommercestable.com.br",
+        "path": "/api/catalog_system/pvt/sku/stockkeepingunitbyid/*"
+      }
+    },
+    {
+      "name": "outbound-access",
+      "attrs": {
+        "host": "portal.vtexcommercestable.com.br",
+        "path": "/api/catalog_system/pub/products/offers/*"
+      }
+    },
+    {
+      "name": "outbound-access",
+      "attrs": {
+        "host": "portal.vtexcommercestable.com.br",
+        "path": "/api/catalog/pvt/product/*/language"
+      }
+    },
+    {
+      "name": "outbound-access",
+      "attrs": {
+        "host": "portal.vtexcommercestable.com.br",
+        "path": "/api/catalog/pvt/stockkeepingunit/*/language"
+      }
+    },
+    {
+      "name": "ProdutoForm.aspx"
+    },
+    {
+      "name": "Produto.aspx"
+    },
+    {
+      "name": "Sku.aspx"
+    },
+    {
+      "name": "CategoriaForm.aspx"
+    },
+    {
+      "name": "vtex.messages:graphql-translate-messages"
     },
     {
       "name": "colossus-fire-event"
@@ -27,6 +93,54 @@
       "name": "colossus-write-logs"
     }
   ],
+  "settingsSchema": {
+    "title": "TurboTraffic service configuration",
+    "description": "Authentication and optional fleet-observability settings for the TurboTraffic VTEX service.",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "catalogProxyJwtKeys": {
+        "title": "Catalog proxy public verification keys",
+        "description": "Current and next TurboTraffic Ed25519 public keys. Never enter a private key or VTEX token.",
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kid", "publicKeyPem"],
+          "properties": {
+            "kid": {
+              "title": "Key ID",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "publicKeyPem": {
+              "title": "Ed25519 public key (PEM)",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          }
+        }
+      },
+      "fleetTelemetryEnabled": {
+        "title": "Enable TurboTraffic fleet telemetry",
+        "description": "Exports only the typed, fixed-field observability envelope. Native VTEX telemetry remains enabled independently.",
+        "type": "boolean",
+        "default": false
+      },
+      "fleetTelemetryCredential": {
+        "title": "TurboTraffic fleet telemetry credential",
+        "description": "Bearer credential issued for this installation. It is never included in logs, traces, metrics, or responses.",
+        "type": "string",
+        "format": "password",
+        "minLength": 32,
+        "maxLength": 2048
+      }
+    }
+  },
   "$schema": "https://raw.githubusercontent.com/vtex/node-vtex-api/master/gen/manifest.schema",
   "billingOptions": {
     "type": "free",

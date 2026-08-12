@@ -1,6 +1,8 @@
 import type { InstanceOptions, IOContext } from '@vtex/api'
 import { ExternalClient } from '@vtex/api'
 
+import { withoutAutomaticClientTracing } from './clientOptions'
+
 interface GetHtml {
   data: string
   errorRedirectUrl: string
@@ -9,7 +11,11 @@ interface GetHtml {
 }
 export default class KeywordFetcher extends ExternalClient {
   constructor(context: IOContext, options?: InstanceOptions) {
-    super('https://api.turbotraffic.com/', context, options)
+    super(
+      'https://api.turbotraffic.com/',
+      context,
+      withoutAutomaticClientTracing({ ...options })
+    )
   }
 
   public async getHtml(keyword: string): Promise<GetHtml> {

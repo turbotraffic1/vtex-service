@@ -1,3 +1,5 @@
+import { observeVtexDependency } from '../observability'
+
 export async function xmlGetter(ctx: Context, next: () => Promise<unknown>) {
   const {
     vtex: {
@@ -11,7 +13,23 @@ export async function xmlGetter(ctx: Context, next: () => Promise<unknown>) {
   const { index } = params
 
   try {
-    const xml = await fetch.getXml(Number(index))
+    const xml = await observeVtexDependency(
+      ctx,
+      {
+        route: 'legacy.xml',
+        operation: 'xml.get',
+        dependency: 'turbotraffic',
+        classifyResult: (result) =>
+          result
+            ? { status: 200, outcome: 'success', errorKind: 'none' }
+            : {
+                status: 200,
+                outcome: 'upstream_error',
+                errorKind: 'upstream',
+              },
+      },
+      () => fetch.getXml(Number(index))
+    )
 
     if (xml) {
       ctx.body = xml
