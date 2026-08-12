@@ -10,7 +10,7 @@ import MessagesProxyClient from '../../clients/messagesProxy'
 import SitemapFetcher from '../../clients/sitemapFetcher'
 import TelemetryIngressClient from '../../clients/telemetryIngress'
 import XmlFetcher from '../../clients/xmlFetcher'
-import type { SanitizedTelemetryEvent } from '../../observability'
+import type { FleetTelemetryEvent } from '../../observability'
 
 const ioContext = (): IOContext =>
   ({
@@ -208,7 +208,7 @@ describe('catalog proxy VTEX clients', () => {
 
     Object.defineProperty(client, 'http', { value: http })
 
-    const payload: SanitizedTelemetryEvent = {
+    const payload: FleetTelemetryEvent = {
       schemaVersion: 1,
       timestamp: '2026-08-12T00:00:00.000Z',
       event: 'request.completed',
@@ -227,12 +227,12 @@ describe('catalog proxy VTEX clients', () => {
       correlationId: '019ff71c-dc83-7a32-a82a-8f391a7e546a',
     }
 
-    await client.send(payload, { Authorization: 'Bearer redacted' })
+    await client.send(payload, { Authorization: 'Bearer test-credential' })
 
     assert.equal(calls.length, 1)
     assert.equal(calls[0].path, 'telemetry/v1/vtex/events')
     assert.deepEqual(calls[0].config, {
-      headers: { Authorization: 'Bearer redacted' },
+      headers: { Authorization: 'Bearer test-credential' },
       maxContentLength: 64 * 1024,
       metric: 'telemetry-ingress-export',
       retries: 0,

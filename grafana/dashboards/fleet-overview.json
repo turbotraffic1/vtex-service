@@ -229,7 +229,7 @@
           "refId": "A"
         }
       ],
-      "title": "Error explorer (sanitized logs)",
+      "title": "Error explorer (fixed-field logs)",
       "type": "logs"
     },
     {

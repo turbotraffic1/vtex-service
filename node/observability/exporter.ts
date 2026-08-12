@@ -1,23 +1,20 @@
 import type {
+  FleetTelemetryEvent,
   FleetTelemetryExporter,
   LoggerLike,
-  SanitizedTelemetryEvent,
 } from './types'
-import {
-  containsForbiddenTelemetry,
-  hasForbiddenTelemetryField,
-  sanitizeError,
-  sanitizeTelemetry,
-} from './redaction'
 import { incrementTelemetryDropped } from './metrics'
+import {
+  MAX_TELEMETRY_PAYLOAD_BYTES,
+  projectFleetTelemetryEvent,
+} from './telemetryEvent'
 
-export const TELEMETRY_CONTRACT_VERSION = '2026-08-01'
-export const MAX_TELEMETRY_PAYLOAD_BYTES = 16 * 1024
+export const TELEMETRY_CONTRACT_VERSION = '2026-08-12'
 export const TELEMETRY_TIMEOUT_MS = 750
 
 export interface FleetTelemetryTransport {
   send(
-    payload: SanitizedTelemetryEvent,
+    payload: FleetTelemetryEvent,
     headers: Record<string, string>
   ): Promise<void>
 }
@@ -102,34 +99,33 @@ export class FailOpenFleetTelemetryExporter implements FleetTelemetryExporter {
       options.warningThrottle ?? new TelemetryWarningThrottle()
   }
 
-  public async export(event: SanitizedTelemetryEvent): Promise<boolean> {
+  public async export(event: FleetTelemetryEvent): Promise<boolean> {
+    if (!this.enabled || !this.transport || !this.credential) {
+      return false
+    }
+
+    let payload: FleetTelemetryEvent
+
     try {
-      if (!this.enabled || !this.transport || !this.credential) {
-        return false
-      }
+      payload = projectFleetTelemetryEvent(event)
+      const serialized = JSON.stringify(payload)
 
-      if (hasForbiddenTelemetryField(event)) {
+      if (Buffer.byteLength(serialized, 'utf8') > MAX_TELEMETRY_PAYLOAD_BYTES) {
         incrementTelemetryDropped('invalid_event')
         this.warnRateLimited('invalid_event')
 
         return false
       }
+    } catch {
+      incrementTelemetryDropped('invalid_event')
+      this.warnRateLimited('invalid_event')
 
-      const sanitized = sanitizeTelemetry(event)
-      const serialized = JSON.stringify(sanitized)
+      return false
+    }
 
-      if (
-        Buffer.byteLength(serialized, 'utf8') > MAX_TELEMETRY_PAYLOAD_BYTES ||
-        containsForbiddenTelemetry(sanitized)
-      ) {
-        incrementTelemetryDropped('invalid_event')
-        this.warnRateLimited('invalid_event')
-
-        return false
-      }
-
+    try {
       await withTimeout(
-        this.transport.send(sanitized, {
+        this.transport.send(payload, {
           Authorization: `Bearer ${this.credential}`,
           'Content-Type': 'application/json',
           'X-TurboTraffic-Telemetry-Contract': TELEMETRY_CONTRACT_VERSION,
@@ -144,13 +140,13 @@ export class FailOpenFleetTelemetryExporter implements FleetTelemetryExporter {
           ? 'timeout'
           : 'transport'
       )
-      this.warnRateLimited('transport', error)
+      this.warnRateLimited('transport')
 
       return false
     }
   }
 
-  private warnRateLimited(reason: string, error?: unknown): void {
+  private warnRateLimited(reason: string): void {
     if (!this.warningThrottle.allow()) {
       return
     }
@@ -159,7 +155,6 @@ export class FailOpenFleetTelemetryExporter implements FleetTelemetryExporter {
       this.logger.warn({
         event: 'observability.telemetry_dropped',
         reason,
-        ...(error ? { error: sanitizeError(error) } : {}),
       })
     } catch {
       // Logging must not turn an exporter failure into a route failure.
@@ -183,7 +178,7 @@ export const createFleetTelemetryExporter = (
 export class NoopFleetTelemetryExporter implements FleetTelemetryExporter {
   public readonly enabled = false
 
-  public async export(_event: SanitizedTelemetryEvent): Promise<boolean> {
+  public async export(_event: FleetTelemetryEvent): Promise<boolean> {
     return false
   }
 }

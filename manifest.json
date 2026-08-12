@@ -127,7 +127,7 @@
       },
       "fleetTelemetryEnabled": {
         "title": "Enable TurboTraffic fleet telemetry",
-        "description": "Exports only the sanitized observability envelope. Native VTEX telemetry remains enabled independently.",
+        "description": "Exports only the typed, fixed-field observability envelope. Native VTEX telemetry remains enabled independently.",
         "type": "boolean",
         "default": false
       },

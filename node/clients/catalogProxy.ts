@@ -2,7 +2,7 @@ import type { IOContext, InstanceOptions } from '@vtex/api'
 import { JanusClient } from '@vtex/api'
 
 import type { UpstreamResponse } from '../contracts/catalogProxy'
-import { withSanitizedClientTelemetry } from './sanitizedClientOptions'
+import { withoutAutomaticClientTracing } from './clientOptions'
 
 const CATALOG_TIMEOUT_MS = 10_000
 const CATALOG_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
@@ -13,7 +13,7 @@ export default class CatalogProxyClient extends JanusClient {
   constructor(context: IOContext, options?: InstanceOptions) {
     super(
       context,
-      withSanitizedClientTelemetry({
+      withoutAutomaticClientTracing({
         ...options,
         retries: 0,
         timeout: CATALOG_TIMEOUT_MS,

@@ -108,14 +108,14 @@ trace-shaped log records.
 The HTTP clients intentionally disable `@vtex/api`'s automatic client-error
 trace sampling because its raw error report can serialize URLs, parameters,
 headers, and response bodies. Native dependency visibility comes from the
-sanitized `observeVtexDependency` wrapper and its bounded span tags; do not
+fixed-field `observeVtexDependency` wrapper and its bounded span tags; do not
 re-enable framework client-error tracing for Catalog, Messages, or customer-data
 requests.
 
 That client option does not disable VTEX's platform-owned OpenTelemetry HTTP
 instrumentation, which can record inbound and outbound URLs before application
 code runs. Keep those account-local platform traces out of the central Grafana
-pipeline. Only the sanitized completion-event contract is normalized into
+pipeline. Only the fixed-field completion-event contract is normalized into
 central Loki, Mimir, and Tempo data.
 
 Call the focused metric helpers at decisions the generic wrapper cannot infer:

@@ -26,10 +26,11 @@ import {
 import type { AppsSettingsClient } from './settings'
 import type {
   DependencyObservation,
+  FleetTelemetryEvent,
   FleetTelemetryExporter,
   RequestObservation,
   RouteTemplate,
-  SanitizedTelemetryEvent,
+  TelemetryOperation,
   TelemetryOutcome,
 } from './types'
 import { publishAppInfo } from './metrics'
@@ -75,7 +76,7 @@ interface ActiveObservationContext {
   spanId: string
   bufferedExporter: FleetTelemetryExporter
   fleetAdmission?: FleetAdmissionInput
-  pendingEvents: SanitizedTelemetryEvent[]
+  pendingEvents: FleetTelemetryEvent[]
 }
 
 const activeObservations = new WeakMap<
@@ -84,7 +85,7 @@ const activeObservations = new WeakMap<
 >()
 
 const bufferedExporter = (
-  pendingEvents: SanitizedTelemetryEvent[]
+  pendingEvents: FleetTelemetryEvent[]
 ): FleetTelemetryExporter => ({
   enabled: true,
   async export(event) {
@@ -96,7 +97,7 @@ const bufferedExporter = (
 
 export interface RouteObservationOptions {
   route: RouteTemplate
-  operation: string
+  operation: TelemetryOperation
   exporter?: FleetTelemetryExporter
   correlationId?: string
 }
@@ -105,7 +106,7 @@ export interface RouteObservationHandle {
   correlationId: string
   traceId?: string
   mark(observation: Partial<RequestObservation>): void
-  finish(error?: unknown): Promise<void>
+  finish(failed?: boolean): Promise<void>
 }
 
 const appVersion = (): string => {
@@ -140,7 +141,7 @@ const inferOutcome = (status: number): TelemetryOutcome => {
 
 export interface DependencyObservationOptions {
   route: RouteTemplate
-  operation: string
+  operation: TelemetryOperation
   dependency: DependencyObservation['dependency']
   correlationId?: string
   exporter?: FleetTelemetryExporter
@@ -305,11 +306,12 @@ export const observeVtexDependency = async <T>(
         status,
         upstreamStatus: status,
         errorKind,
+        failed: false,
       })
     } catch {
       // Instrumentation cannot change a successful dependency result.
     } finally {
-      span.finish(status, errorKind)
+      span.finish(status, errorKind, false)
     }
 
     return value
@@ -334,12 +336,12 @@ export const observeVtexDependency = async <T>(
         status,
         upstreamStatus: statusFromError(error),
         errorKind,
-        error,
+        failed: true,
       })
     } catch {
       // Preserve the original dependency error.
     } finally {
-      span.finish(status, errorKind, error)
+      span.finish(status, errorKind, true)
     }
 
     throw error
@@ -381,7 +383,7 @@ export const beginVtexRouteObservation = (
 
   const directExporter = options.exporter
 
-  const pendingEvents: SanitizedTelemetryEvent[] = []
+  const pendingEvents: FleetTelemetryEvent[] = []
   const routeBufferedExporter = bufferedExporter(pendingEvents)
 
   const observation = beginObservation(
@@ -429,15 +431,16 @@ export const beginVtexRouteObservation = (
     mark(next) {
       details = { ...details, ...next }
     },
-    async finish(error) {
+    async finish(failed = false) {
       if (finished) {
         return
       }
 
       finished = true
-      const status = details.status ?? (error ? 500 : ctx.status)
+      const didFail = details.failed === true || failed
+      const status = details.status ?? (didFail ? 500 : ctx.status)
       const errorKind =
-        details.errorKind ?? (error ? 'internal' : ('none' as const))
+        details.errorKind ?? (didFail ? 'internal' : ('none' as const))
 
       try {
         await observation.finish({
@@ -447,12 +450,12 @@ export const beginVtexRouteObservation = (
           status,
           upstreamStatus: details.upstreamStatus,
           errorKind,
-          error: details.error ?? error,
+          failed: didFail,
         })
       } catch {
         // Native and fleet observability are both fail-open.
       } finally {
-        span.finish(status, errorKind, details.error ?? error)
+        span.finish(status, errorKind, didFail)
 
         const activeContext = activeObservations.get(ctx)
 
@@ -502,16 +505,16 @@ export const observeVtexRoute = (
       return
     }
 
-    let routeError: unknown
+    let routeFailed = false
 
     try {
       await next()
     } catch (error) {
-      routeError = error
+      routeFailed = true
       throw error
     } finally {
       try {
-        await handle.finish(routeError)
+        await handle.finish(routeFailed)
       } catch {
         // Observability cannot change a route response or thrown route error.
       }

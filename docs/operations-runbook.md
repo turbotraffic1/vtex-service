@@ -7,7 +7,7 @@ The app has two independent observability paths:
 1. **Native VTEX diagnostics** use builder 7 `global.diagnosticsMetrics`,
    `ctx.vtex.logger`, and `ctx.vtex.tracer`. This path is always attempted and
    degrades to a no-op when a runtime facility is unavailable.
-2. **Fleet telemetry** sends a strict, sanitized event envelope to the
+2. **Fleet telemetry** sends a strict, fixed-field event envelope to the
    TurboTraffic ingress. It is optional, is disabled until explicitly configured,
    has a 750 ms transport deadline, performs no retry, and is never awaited by a
    customer response. Fleet dashboards use only signals that can be derived from
@@ -18,9 +18,9 @@ envelopes may not contain authorization headers, cookies, the VTEX app token,
 catalog payloads, keywords, product/SKU IDs, prices, translations, request or
 response bodies, raw URLs, or query strings. VTEX's platform-owned diagnostics
 HTTP instrumentation may attach inbound and outbound URLs before app middleware
-or the sanitized dependency wrapper runs. Treat those native platform traces as
+or the app's dependency wrapper runs. Treat those native platform traces as
 account-confidential, short-retention diagnostics; do not bridge them into the
-central fleet stack. The sanitized custom completion events/spans are the
+central fleet stack. The fixed-field custom completion events/spans are the
 central trace contract.
 
 ## Installation configuration
@@ -53,8 +53,8 @@ in a metric.
 The telemetry ingress must authenticate that credential independently of the
 event body and bind it to exactly one VTEX installation/account. It must reject
 an event whose `account` does not match that binding, enforce the documented
-16 KiB event ceiling plus per-installation rate limits, and apply schema and
-redaction validation before storage. Never authorize or route telemetry solely
+16 KiB event ceiling plus per-installation rate limits, and reject fields outside
+the documented schema before storage. Never authorize or route telemetry solely
 from the caller-controlled `event.account` field.
 
 The manifest also needs outbound access restricted to:
@@ -73,8 +73,8 @@ header rather than forwarding the app token to the third-party origin.
 
 ## Ingress normalization contract
 
-The IO app emits `SanitizedTelemetryEvent` version `1` with contract header
-`X-TurboTraffic-Telemetry-Contract: 2026-08-01`. Grafana Alloy or the OTel
+The IO app emits `FleetTelemetryEvent` version `1` with contract header
+`X-TurboTraffic-Telemetry-Contract: 2026-08-12`. Grafana Alloy or the OTel
 Collector must normalize events as follows:
 
 - increment `turbotraffic_vtex_http_requests_total` for `request.completed`;
@@ -130,7 +130,7 @@ deployed. In particular, exporter drops cannot be monitored through the same
 exporter that is dropping them.
 
 `Retry-After` is returned to the external sync engine on the proxy response and
-is intentionally absent from the sanitized fleet event. Central Grafana shows
+is intentionally absent from the fixed-field fleet event. Central Grafana shows
 the bounded `upstream_rate_limited` outcome, not the header value.
 
 ## Provision Grafana assets
@@ -167,7 +167,7 @@ authoritative installation registry and an expected-traffic schedule.
 3. Compare explicit `outcome`; redirects may be failures even when the HTTP class
    is `3xx`.
 4. Open the matching dependency, legacy, or catalog dashboard.
-5. In **Error explorer**, group by stable `errorFingerprint`, then click the
+5. In **Error explorer**, group by `errorKind` and `outcome`, then click the
    Loki-derived `TraceID` link to open the Tempo trace. If the link is absent,
    stop and repair the required Loki derived-field provisioning. Use
    `correlationId` to compare with the sync engine.
@@ -179,7 +179,7 @@ authoritative installation registry and an expected-traffic schedule.
 1. Determine whether one account, route, dependency, or new app version dominates.
 2. Separate `fallback_redirect`, `timeout`, and `upstream_error`; status class alone
    is insufficient.
-3. Inspect a sanitized log and trace. Never request or paste a customer's catalog
+3. Inspect a fixed-field event and trace. Never request or paste a customer's catalog
    response into an incident channel.
 4. If the candidate release materially regresses the stable version, pause
    promotion and follow rollback.
@@ -191,7 +191,7 @@ authoritative installation registry and an expected-traffic schedule.
 2. Compare request p95 with the matching upstream dependency p95 to separate
    VTEX dependency latency from app processing latency.
 3. Break down by account, route, outcome, and app version, then inspect a
-   correlated sanitized log and trace.
+   correlated fixed-field event and trace.
 4. Pause synchronization or release promotion if p95 remains above three seconds
    for ten minutes and customer impact is growing.
 
@@ -203,7 +203,7 @@ authoritative installation registry and an expected-traffic schedule.
 3. Confirm the proxy performed zero automatic retry.
 4. Look for traffic amplification by operation/account and unexpected concurrent
    calls.
-5. Escalate to VTEX only with sanitized account, operation, timestamps, status,
+5. Escalate to VTEX only with account, operation, timestamps, status,
    and request/correlation IDs—never app tokens or catalog payloads.
 
 ## Authentication failure alert
@@ -228,8 +228,8 @@ reliably deliver its own failure signal.
 1. Check the collector/ingress health, TLS, DNS, and manifest outbound policy.
 2. Confirm the app setting is enabled and the password-formatted credential is
    valid. Do not print the credential.
-3. Check for `invalid_event`; this may indicate an oversized envelope or redaction
-   contract violation.
+3. Check for `invalid_event`; this may indicate an oversized envelope or an
+   invalid fixed-field contract.
 4. Use the native VTEX `turbotraffic_vtex_telemetry_dropped_total` metric and
    rate-limited warning while central telemetry is unavailable.
 5. Disable fleet telemetry in app settings if ingress instability creates noise.
@@ -266,7 +266,7 @@ telemetry that alters a customer response.
    procedure.
 4. Verify `/t/version`, `/t/:keyword`, `/t/xmls/:index`, and `/t/sitemap` from
    both myvtex and the storefront domain.
-5. Preserve sanitized correlations and record the rollback time/version.
+5. Preserve correlation identifiers and record the rollback time/version.
 
 ## Alert tuning
 

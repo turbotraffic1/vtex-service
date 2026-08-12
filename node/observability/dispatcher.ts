@@ -1,15 +1,9 @@
-import { MAX_TELEMETRY_PAYLOAD_BYTES } from './exporter'
-import {
-  newCorrelationId,
-  normalizeAccount,
-  normalizeAppVersion,
-  normalizeCorrelationId,
-  normalizeRequestId,
-  normalizeSpanId,
-  normalizeTraceId,
-} from './context'
 import { incrementTelemetryDropped } from './metrics'
-import type { FleetTelemetryExporter, SanitizedTelemetryEvent } from './types'
+import {
+  MAX_TELEMETRY_PAYLOAD_BYTES,
+  projectFleetTelemetryEvent,
+} from './telemetryEvent'
+import type { FleetTelemetryEvent, FleetTelemetryExporter } from './types'
 
 const DEFAULT_MAX_QUEUED_EVENTS = 64
 const DEFAULT_MAX_QUEUED_BYTES = 256 * 1024
@@ -18,7 +12,7 @@ const DEFAULT_MAX_EVENTS_PER_INSTALLATION = 8
 
 export interface MaterializedTelemetryEvent {
   bytes: number
-  event: SanitizedTelemetryEvent
+  event: FleetTelemetryEvent
 }
 
 interface InstallationLane {
@@ -40,43 +34,10 @@ export interface FleetTelemetryDispatcherOptions {
  * an event and have it retained by a background queue.
  */
 export const materializeTelemetryEvent = (
-  event: SanitizedTelemetryEvent
+  event: FleetTelemetryEvent
 ): MaterializedTelemetryEvent | undefined => {
-  const traceId = normalizeTraceId(event.traceId)
-  const spanId = normalizeSpanId(event.spanId)
-  const parentSpanId = normalizeSpanId(event.parentSpanId)
-  const requestId = normalizeRequestId(event.requestId)
-  const copy: SanitizedTelemetryEvent = {
-    schemaVersion: 1,
-    timestamp: event.timestamp,
-    event: event.event,
-    account: normalizeAccount(event.account),
-    workspaceClass: event.workspaceClass,
-    appVersion: normalizeAppVersion(event.appVersion),
-    route: event.route,
-    method: event.method,
-    operation: event.operation,
-    dependency: event.dependency,
-    outcome: event.outcome,
-    status: event.status,
-    statusClass: event.statusClass,
-    ...(event.upstreamStatus === undefined
-      ? {}
-      : { upstreamStatus: event.upstreamStatus }),
-    durationMs: event.durationMs,
-    errorKind: event.errorKind,
-    ...(event.errorFingerprint && /^[0-9a-f]{16}$/i.test(event.errorFingerprint)
-      ? { errorFingerprint: event.errorFingerprint }
-      : {}),
-    correlationId:
-      normalizeCorrelationId(event.correlationId) ?? newCorrelationId(),
-    ...(traceId ? { traceId } : {}),
-    ...(spanId ? { spanId } : {}),
-    ...(parentSpanId ? { parentSpanId } : {}),
-    ...(requestId ? { requestId } : {}),
-  }
-
   try {
+    const copy = projectFleetTelemetryEvent(event)
     const bytes = Buffer.byteLength(JSON.stringify(copy), 'utf8')
 
     if (bytes > MAX_TELEMETRY_PAYLOAD_BYTES) {
@@ -85,7 +46,7 @@ export const materializeTelemetryEvent = (
       return undefined
     }
 
-    return { bytes, event: Object.freeze(copy) }
+    return { bytes, event: copy }
   } catch {
     incrementTelemetryDropped('invalid_event')
 
@@ -136,7 +97,7 @@ export class FleetTelemetryDispatcher {
   public enqueue(
     installation: string,
     exporter: FleetTelemetryExporter,
-    events: readonly SanitizedTelemetryEvent[]
+    events: readonly FleetTelemetryEvent[]
   ): number {
     return this.enqueueMaterialized(
       installation,

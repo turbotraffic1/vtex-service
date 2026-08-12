@@ -11,7 +11,7 @@ import {
   installationFleetSinkCount,
 } from '../../observability/fleetAdmission'
 import { clearFleetTelemetrySettingsCache } from '../../observability/settings'
-import type { SanitizedTelemetryEvent } from '../../observability/types'
+import type { FleetTelemetryEvent } from '../../observability/types'
 
 const logger = {
   debug() {},
@@ -62,7 +62,7 @@ describe('lazy fleet telemetry integration', () => {
 
   it('buffers request and dependency events until route completion', async () => {
     let settingsCalls = 0
-    const sent: SanitizedTelemetryEvent[] = []
+    const sent: FleetTelemetryEvent[] = []
     const ctx = {
       method: 'GET',
       status: 200,
@@ -89,7 +89,7 @@ describe('lazy fleet telemetry integration', () => {
           },
         },
         telemetryIngress: {
-          async send(payload: SanitizedTelemetryEvent) {
+          async send(payload: FleetTelemetryEvent) {
             sent.push(payload)
           },
         },
@@ -134,7 +134,7 @@ describe('lazy fleet telemetry integration', () => {
   })
 
   it('does not emit an upstream event for an auth short-circuit', async () => {
-    const sent: SanitizedTelemetryEvent[] = []
+    const sent: FleetTelemetryEvent[] = []
     const ctx = {
       method: 'GET',
       status: 401,
@@ -156,7 +156,7 @@ describe('lazy fleet telemetry integration', () => {
           },
         },
         telemetryIngress: {
-          async send(payload: SanitizedTelemetryEvent) {
+          async send(payload: FleetTelemetryEvent) {
             sent.push(payload)
           },
         },
@@ -182,7 +182,7 @@ describe('lazy fleet telemetry integration', () => {
   })
 
   it('classifies mapped upstream rate limits and timeouts without reading bodies', async () => {
-    const sent: SanitizedTelemetryEvent[] = []
+    const sent: FleetTelemetryEvent[] = []
     const ctx = {
       method: 'GET',
       status: 502,
@@ -200,7 +200,7 @@ describe('lazy fleet telemetry integration', () => {
       operation: 'products.get',
       exporter: {
         enabled: true,
-        async export(payload: SanitizedTelemetryEvent) {
+        async export(payload: FleetTelemetryEvent) {
           sent.push(payload)
 
           return true
@@ -315,11 +315,110 @@ describe('lazy fleet telemetry integration', () => {
     )
   })
 
+  it('records a falsy thrown dependency value as a failure', async () => {
+    const sent: FleetTelemetryEvent[] = []
+    const ctx = {
+      method: 'GET',
+      status: 200,
+      get: () => '',
+      vtex: {
+        account: 'falsy-dependency-store',
+        workspace: 'master',
+        production: true,
+        logger,
+      },
+    }
+
+    let rejected = false
+
+    try {
+      await observeVtexDependency(
+        ctx,
+        {
+          route: 'catalog.products.get',
+          operation: 'products.get',
+          dependency: 'catalog',
+          exporter: {
+            enabled: true,
+            async export(payload: FleetTelemetryEvent) {
+              sent.push(payload)
+
+              return true
+            },
+          },
+        },
+        () => Promise.reject(0)
+      )
+    } catch (error) {
+      rejected = true
+      assert.equal(error, 0)
+    }
+
+    assert.equal(rejected, true)
+    await waitFor(() => sent.length === 1)
+    assert.deepEqual(
+      {
+        status: sent[0].status,
+        outcome: sent[0].outcome,
+        errorKind: sent[0].errorKind,
+      },
+      { status: 502, outcome: 'upstream_error', errorKind: 'upstream' }
+    )
+  })
+
+  it('records a route that throws undefined as a failure', async () => {
+    const sent: FleetTelemetryEvent[] = []
+    const middleware = observeVtexRoute({
+      route: 'legacy.version',
+      operation: 'version.get',
+      exporter: () => ({
+        enabled: true,
+        async export(payload: FleetTelemetryEvent) {
+          sent.push(payload)
+
+          return true
+        },
+      }),
+    })
+
+    const ctx = {
+      method: 'GET',
+      status: 200,
+      get: () => '',
+      vtex: {
+        account: 'falsy-route-store',
+        workspace: 'master',
+        production: true,
+        logger,
+      },
+    }
+
+    let rejected = false
+
+    try {
+      await middleware(ctx, () => Promise.reject(undefined))
+    } catch (error) {
+      rejected = true
+      assert.equal(error, undefined)
+    }
+
+    assert.equal(rejected, true)
+    await waitFor(() => sent.length === 1)
+    assert.deepEqual(
+      {
+        status: sent[0].status,
+        outcome: sent[0].outcome,
+        errorKind: sent[0].errorKind,
+      },
+      { status: 500, outcome: 'internal_error', errorKind: 'internal' }
+    )
+  })
+
   it('keeps an incoming W3C trace ID and parent span as one context', async () => {
     const incomingTraceId = '11111111111111111111111111111111'
     const incomingParentSpanId = '2222222222222222'
     const nativeTraceId = '33333333333333333333333333333333'
-    const sent: SanitizedTelemetryEvent[] = []
+    const sent: FleetTelemetryEvent[] = []
     const ctx = {
       method: 'GET',
       status: 200,
@@ -346,7 +445,7 @@ describe('lazy fleet telemetry integration', () => {
       operation: 'products.get',
       exporter: {
         enabled: true,
-        async export(payload: SanitizedTelemetryEvent) {
+        async export(payload: FleetTelemetryEvent) {
           sent.push(payload)
 
           return true

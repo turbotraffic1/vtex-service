@@ -2,10 +2,10 @@ import type { IOContext, InstanceOptions } from '@vtex/api'
 import { ExternalClient } from '@vtex/api'
 
 import type {
+  FleetTelemetryEvent,
   FleetTelemetryTransport,
-  SanitizedTelemetryEvent,
 } from '../observability'
-import { withSanitizedClientTelemetry } from './sanitizedClientOptions'
+import { withoutAutomaticClientTracing } from './clientOptions'
 
 const TELEMETRY_INGRESS_URL = 'https://api.turbotraffic.com/'
 const TELEMETRY_INGRESS_PATH = 'telemetry/v1/vtex/events'
@@ -27,7 +27,7 @@ export default class TelemetryIngressClient
     super(
       TELEMETRY_INGRESS_URL,
       context,
-      withSanitizedClientTelemetry({
+      withoutAutomaticClientTracing({
         ...options,
         memoizable: false,
         retries: 0,
@@ -37,7 +37,7 @@ export default class TelemetryIngressClient
   }
 
   public async send(
-    payload: SanitizedTelemetryEvent,
+    payload: FleetTelemetryEvent,
     headers: Record<string, string>
   ): Promise<void> {
     await this.http.post(TELEMETRY_INGRESS_PATH, payload, {

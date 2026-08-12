@@ -6,10 +6,7 @@ import {
   TELEMETRY_CONTRACT_VERSION,
   TelemetryWarningThrottle,
 } from '../../observability/exporter'
-import type {
-  LoggerLike,
-  SanitizedTelemetryEvent,
-} from '../../observability/types'
+import type { FleetTelemetryEvent, LoggerLike } from '../../observability/types'
 
 const logger: LoggerLike = {
   debug() {},
@@ -20,7 +17,7 @@ const logger: LoggerLike = {
 
 const credential = 'test-fleet-credential-32-characters'
 
-const event: SanitizedTelemetryEvent = {
+const event: FleetTelemetryEvent = {
   schemaVersion: 1,
   timestamp: '2026-08-12T00:00:00.000Z',
   event: 'request.completed',
@@ -51,25 +48,43 @@ describe('fail-open fleet telemetry exporter', () => {
     assert.equal(await exporter.export(event), false)
   })
 
-  it('sends the sanitized versioned event contract', async () => {
+  it('sends the fixed-field versioned event contract', async () => {
     let capturedHeaders: Record<string, string> | undefined
+    let capturedPayload: FleetTelemetryEvent | undefined
     const exporter = new FailOpenFleetTelemetryExporter({
       enabled: true,
       credential,
       logger,
       transport: {
-        async send(_payload, headers) {
+        async send(payload, headers) {
+          capturedPayload = payload
           capturedHeaders = headers
         },
       },
     })
 
-    assert.equal(await exporter.export(event), true)
+    const eventWithExtraFields: FleetTelemetryEvent & {
+      requestContext: { authorization: string }
+      productId: number
+    } = {
+      ...event,
+      requestContext: { authorization: 'test-only-extra-field' },
+      productId: 123,
+    }
+
+    assert.equal(await exporter.export(eventWithExtraFields), true)
     assert.equal(
       capturedHeaders?.['X-TurboTraffic-Telemetry-Contract'],
       TELEMETRY_CONTRACT_VERSION
     )
     assert.equal(capturedHeaders?.Authorization, `Bearer ${credential}`)
+    assert.ok(capturedPayload)
+    assert.equal('requestContext' in capturedPayload, false)
+    assert.equal('productId' in capturedPayload, false)
+    assert.doesNotMatch(
+      JSON.stringify(capturedPayload),
+      /test-only-extra-field/
+    )
   })
 
   it('never exposes transport failure to the request path', async () => {
@@ -87,12 +102,18 @@ describe('fail-open fleet telemetry exporter', () => {
     assert.equal(await exporter.export(event), false)
   })
 
-  it('rejects forbidden fields before transport', async () => {
+  it('rejects malformed values inside allowed fields before transport', async () => {
     let called = false
+    const warnings: unknown[] = []
     const exporter = new FailOpenFleetTelemetryExporter({
       enabled: true,
       credential,
-      logger,
+      logger: {
+        ...logger,
+        warn(message) {
+          warnings.push(message)
+        },
+      },
       transport: {
         async send() {
           called = true
@@ -103,11 +124,19 @@ describe('fail-open fleet telemetry exporter', () => {
     assert.equal(
       await exporter.export({
         ...event,
-        productId: '123',
-      } as SanitizedTelemetryEvent),
+        operation: {
+          nested: { credential: 'test-only-nested-field' },
+        } as unknown as FleetTelemetryEvent['operation'],
+      }),
       false
     )
     assert.equal(called, false)
+    assert.deepEqual(warnings, [
+      {
+        event: 'observability.telemetry_dropped',
+        reason: 'invalid_event',
+      },
+    ])
   })
 
   it('shares warning throttling across recreated installation exporters', async () => {

@@ -2,6 +2,7 @@ import type {
   Dependency,
   ErrorKind,
   StatusClass,
+  TelemetryOperation,
   TelemetryOutcome,
 } from './types'
 
@@ -34,7 +35,7 @@ interface DiagnosticsMetricsLike {
 
 export interface RequestMetric {
   route: string
-  operation: string
+  operation: TelemetryOperation
   outcome: TelemetryOutcome
   statusClass: StatusClass
   errorKind: ErrorKind

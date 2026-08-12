@@ -6,8 +6,8 @@ import {
   beginObservation,
 } from '../../observability/observer'
 import type {
+  FleetTelemetryEvent,
   FleetTelemetryExporter,
-  SanitizedTelemetryEvent,
 } from '../../observability/types'
 
 interface CounterCall {
@@ -43,7 +43,7 @@ const context = {
 }
 
 const capture = () => {
-  const events: SanitizedTelemetryEvent[] = []
+  const events: FleetTelemetryEvent[] = []
   const exporter: FleetTelemetryExporter = {
     enabled: true,
     async export(event) {
@@ -81,6 +81,7 @@ describe('request and dependency observation boundaries', () => {
       outcome: 'auth_denied',
       status: 401,
       errorKind: 'authentication',
+      failed: false,
     })
     await new Promise((resolve) => setImmediate(resolve))
 
@@ -115,6 +116,7 @@ describe('request and dependency observation boundaries', () => {
       status: 200,
       upstreamStatus: 200,
       errorKind: 'none',
+      failed: false,
     })
     await new Promise((resolve) => setImmediate(resolve))
 
@@ -155,7 +157,7 @@ describe('request and dependency observation boundaries', () => {
         outcome: 'upstream_error',
         status: 502,
         errorKind: 'upstream',
-        error: new Error('upstream failed'),
+        failed: true,
       })
     )
   })

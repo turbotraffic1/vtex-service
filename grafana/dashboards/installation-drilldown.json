@@ -157,7 +157,7 @@
           "refId": "A"
         }
       ],
-      "title": "Sanitized installation logs",
+      "title": "Installation event logs",
       "type": "logs"
     },
     {

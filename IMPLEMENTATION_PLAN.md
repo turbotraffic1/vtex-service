@@ -6,13 +6,13 @@
 
 **Target release:** `6.6.0` (beta/canary before stable)
 
-**Status:** Implementation and local release gates are complete on `feat/vtex-catalog-proxy-observability`: 123 Node 20 tests pass, TypeScript and zero-warning ESLint pass, formatting and both frozen installs pass, the manifest/Grafana assets validate, and the thermo-nuclear review has no open P0/P1 findings. No VTEX link, release, deployment, or installation has been performed.
+**Status:** Implementation and local release gates are complete on `feat/vtex-catalog-proxy-observability`: 120 Node 20 tests pass, TypeScript and zero-warning ESLint pass, formatting and both frozen installs pass, the manifest/Grafana assets validate, and the thermo-nuclear review has no open P0/P1 findings. No VTEX link, release, deployment, or installation has been performed.
 
 ## 1. Executive decision
 
 Modernize the existing VTEX IO app without changing the successful public behavior of its four current `/t/...` routes. Add a small, allow-listed, read-only catalog proxy that uses the installed app's VTEX token internally. Keep catalog synchronization, pagination, queues, checkpoints, retries, and persistence in TurboTraffic's external sync engine.
 
-Add fleet-level Grafana observability so requests can be investigated by VTEX installation, app version, route, dependency, outcome, log, and trace. The app will emit native VTEX telemetry and sanitized telemetry to a TurboTraffic-controlled collector. Catalog payloads and credentials must never enter telemetry.
+Add fleet-level Grafana observability so requests can be investigated by VTEX installation, app version, route, dependency, outcome, log, and trace. The app will emit native VTEX telemetry and a typed, fixed-field event contract to a TurboTraffic-controlled collector. Catalog payloads and credentials are not fields in that contract.
 
 ### The three hard boundaries
 
@@ -37,7 +37,7 @@ flowchart LR
     P -->|"VtexIdclientAutCookie: ctx.authToken"| C
     P -->|"VtexIdclientAutCookie: ctx.authToken"| M
     P -->|"structured logs + diagnostics metrics"| V
-    P -. "sanitized, authenticated, fail-open export" .-> I
+    P -. "typed, authenticated, fail-open export" .-> I
     I --> O --> G
 ```
 
@@ -134,7 +134,7 @@ Use current documented VTEX units and limits:
 
 - Remove the ineffective LRU cache and its cache metrics. Do not silently activate response caching.
 - Remove unused state, `ramda`, obsolete Jest/test-tools packages, and stale type resolutions after the new type-check passes. Retain `co-body@6.2.0` as an explicit direct runtime dependency: VTEX IO HTTP routes do not pre-populate the POST body, and the Messages translation route uses it for strict JSON parsing with a 64 KiB limit.
-- Add a bounded sanitized outcome/fingerprint for every currently swallowed exception without changing the route's response; native log emission remains rate-capped.
+- Add a bounded outcome and error kind for every currently swallowed exception without changing the route's response; native log emission remains rate-capped.
 - Restrict existing outbound access from `api.turbotraffic.com/*` to the exact `/consult/*` and telemetry-ingress paths used by the app.
 - Retain deprecated `credentialType: "absolute"` for this compatibility-focused release because removing it can change authorization semantics. Track its removal separately.
 
@@ -174,7 +174,7 @@ Before refactoring, test and capture:
 - `next()` behavior and non-GET `405` behavior;
 - deployed behavior for `/t`, `/t/`, `/t/xmls`, `/t/xmls/`, `/t/version`, and `/t/sitemap`.
 
-Sanitize all captured fixtures before committing them.
+Use synthetic or anonymized fixtures; never commit captured customer data.
 
 ## 7. Workstream C — thin catalog proxy
 
@@ -291,9 +291,9 @@ Important caveats:
 Use two complementary telemetry paths:
 
 1. **Native VTEX path:** builder-7 diagnostics metrics are attempted for every completed request, while structured `ctx.vtex.logger` events are sampled and safety-capped. This remains the local fallback and supports VTEX-side investigation.
-2. **TurboTraffic fleet path:** sanitized, authenticated events exported to a TurboTraffic-controlled ingress, normalized by Grafana Alloy or an OpenTelemetry Collector, and written to Mimir/Prometheus, Loki, and Tempo.
+2. **TurboTraffic fleet path:** typed, fixed-field, authenticated events exported to a TurboTraffic-controlled ingress, normalized by Grafana Alloy or an OpenTelemetry Collector, and written to Mimir/Prometheus, Loki, and Tempo.
 
-Do not assume that VTEX's internal telemetry is directly queryable across every customer's account. Native VTEX logs have per-account retention/volume limits, so a central per-installation Grafana view requires the external sanitized path unless VTEX confirms a suitable cross-account datasource.
+Do not assume that VTEX's internal telemetry is directly queryable across every customer's account. Native VTEX logs have per-account retention/volume limits, so a central per-installation Grafana view requires the external fleet path unless VTEX confirms a suitable cross-account datasource.
 
 Telemetry code must be guarded and fail-open: logging, metric, collector, or exporter failure cannot change a legacy route, proxy response, or VTEX upstream call.
 
@@ -362,7 +362,7 @@ Explicit outcomes are required because legacy redirects can represent failures e
 
 ### 8.4 Structured logs
 
-Every failure path is eligible for one sanitized structured event, retained at
+Every failure path is eligible for one fixed-field structured event, retained at
 100% until the process-local safety cap is reached, with:
 
 - timestamp and severity;
@@ -371,18 +371,17 @@ Every failure path is eligible for one sanitized structured event, retained at
 - app version and route template;
 - method, operation, dependency, and outcome;
 - final status, upstream status, and duration;
-- error kind and stable error fingerprint;
+- bounded error kind;
 - correlation ID, trace ID, and VTEX request ID when available;
 
-Raw error messages and stacks are omitted; the stable fingerprint is the only
-error identity retained.
+Raw `Error` objects, messages, and stacks are not part of the event contract.
 
 These guarantees cover app-emitted structured logs, diagnostics attributes,
 custom spans, and fleet events. VTEX's `@vtex/api` diagnostics HTTP
 instrumentation is owned by the platform and may attach inbound and outbound
-URLs before user middleware or the app's sanitized dependency wrapper runs;
+URLs before user middleware or the app's fixed-field dependency wrapper runs;
 keep those account-local platform traces out of the central fleet pipeline and
-use the sanitized completion spans as the central trace contract.
+use the fixed-field completion spans as the central trace contract.
 
 Never log:
 
@@ -418,7 +417,7 @@ Grafana using the bounded trace and correlation fields.
 - Use zero exporter retries inside the IO request path.
 - On ingress failure, increment the native telemetry-drop metric and log a rate-limited native warning.
 - Never let an exporter await exceed the request's remaining budget.
-- Redaction tests inspect serialized telemetry immediately before transport.
+- Schema-projection tests inspect serialized telemetry immediately before transport and prove that undeclared fields are not exported.
 - In a development workspace, capture the telemetry ingress request and prove
   VTEX's outbound router consumes its internal `Proxy-Authorization` header
   instead of forwarding the app token to the third-party origin.
@@ -429,11 +428,11 @@ Version the following seven Grafana dashboards in the repository:
 
 1. **Fleet overview:** installations that emitted telemetry, request volume, explicit error ratio, p50/p95/p99, upstream `429`, and app-version filtering/comparison derived from completion labels.
 2. **Installation drill-down:** account selector with legacy/proxy routes, outcomes, latency, completion-derived auth denials and local throttling, dependency calls, logs, and traces.
-3. **Catalog quota:** Catalog operations, request volume, completion-derived upstream versus local throttling, Catalog latency, and sanitized upstream-`429` events.
+3. **Catalog quota:** Catalog operations, request volume, completion-derived upstream versus local throttling, Catalog latency, and fixed-field upstream-`429` events.
 4. **Legacy route health:** keyword, sitemap, XML, and version outcomes, including fallback redirects that HTTP status alone would hide.
 5. **Dependency health:** TurboTraffic API, Catalog, and Messages latency, failures, and timeouts. Telemetry-ingress health stays native/infrastructure-side because the exporter cannot report its own outage centrally.
 6. **Release comparison:** latency/error/outcome comparison by app version for beta, canary, and stable rollout.
-7. **Error explorer:** Loki event fingerprints with direct trace links.
+7. **Error explorer:** Loki events grouped by bounded error kind and outcome, with direct trace links.
 
 Use “installations that emitted telemetry,” not “all installed accounts,” unless an authoritative installation registry is connected.
 
@@ -466,8 +465,8 @@ Only add “installation silent/last seen” alerts after connecting an authorit
 - Account-isolation tests proving the caller cannot select another account.
 - Response tests for raw success JSON, upstream errors, `429` plus `Retry-After`, timeouts, and stable proxy errors.
 - Translation tests for Catalog Multi-language and Messages modes.
-- Telemetry tests for metric labels, explicit outcomes, correlation, sampling, exporter failure, and redaction.
-- Secret-leak tests that scan every response, log fixture, and serialized telemetry envelope.
+- Telemetry tests for metric labels, explicit outcomes, correlation, sampling, exporter failure, and fixed-field schema projection.
+- Boundary tests that assert proxy errors remain generic and undeclared event fields do not reach the queue or transport.
 - Concurrency tests proving the local guard releases permits on success, error, timeout, and cancellation.
 
 ### 9.2 Workspace verification
@@ -493,7 +492,7 @@ In a VTEX development workspace:
 
 ## 10. Release and rollback
 
-1. Capture and commit sanitized 6.5.0 contract fixtures.
+1. Capture the 6.5.0 contract and commit only synthetic or anonymized fixtures.
 2. Land runtime/dependency/config modernization as a separate commit.
 3. Land native observability instrumentation as a separate commit.
 4. Land proxy/auth clients and contract tests as separate commits.
@@ -527,7 +526,7 @@ node/
     metrics.ts
     logger.ts
     tracing.ts
-    redaction.ts
+    telemetryEvent.ts
   tests/
     legacy/
     proxy/
@@ -551,8 +550,8 @@ Keep shared helpers small. Do not refactor the legacy handlers into the new prox
 - `ctx.authToken` never leaves VTEX IO.
 - VTEX `429` and `Retry-After` reach the external sync engine without proxy retries.
 - Central dashboards filter by installation, route, dependency, outcome, and app version.
-- An operator can move from an alert to a metric, sanitized log, and sampled trace using correlation data.
-- Controlled tests prove alerts, redaction, key rotation, exporter failure, and rollback.
+- An operator can move from an alert to a metric, fixed-field event, and sampled trace using correlation data.
+- Controlled tests prove alerts, event-schema projection, key rotation, exporter failure, and rollback.
 - No catalog payload, credential, product/SKU ID, keyword, price, or translation is present in app-emitted/fleet telemetry; platform-owned native HTTP traces may contain URLs, remain account-confidential, and are not centrally bridged.
 - Runbooks describe deploy, key rotation, alert response, dashboard use, VTEX quota response, and rollback.
 
@@ -561,7 +560,7 @@ Keep shared helpers small. Do not refactor the legacy handlers into the new prox
 Before production rollout, confirm:
 
 - access to a VTEX development workspace and a safe test catalog;
-- a source of sanitized 6.5.0 production response fixtures;
+- a source of synthetic or anonymized 6.5.0 response fixtures;
 - where the Ed25519 private signing key will live in TurboTraffic infrastructure;
 - the TurboTraffic telemetry-ingress URL and authentication mechanism;
 - whether the existing Grafana stack will be reused or a managed/self-hosted LGTM stack must be provisioned;

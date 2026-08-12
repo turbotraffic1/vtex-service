@@ -15,7 +15,7 @@ import {
   peekFleetTelemetrySettings,
   type AppsSettingsClient,
 } from './settings'
-import type { LoggerLike, SanitizedTelemetryEvent } from './types'
+import type { FleetTelemetryEvent, LoggerLike } from './types'
 
 const MAX_PENDING_ADMISSION_INSTALLATIONS = 256
 const MAX_PENDING_ADMISSION_EVENTS = 128
@@ -163,7 +163,7 @@ const resolvePendingAdmission = (
 
 export const scheduleFleetAdmission = (
   input: FleetAdmissionInput,
-  sourceEvents: readonly SanitizedTelemetryEvent[]
+  sourceEvents: readonly FleetTelemetryEvent[]
 ): void => {
   const events = sourceEvents.flatMap((event) => {
     const materialized = materializeTelemetryEvent(event)

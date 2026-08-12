@@ -1,5 +1,4 @@
 import type { LoggerLike } from './types'
-import { errorFingerprint } from './redaction'
 import type { FleetTelemetrySettings } from './exporter'
 
 const APP_AT_MAJOR = 'estrategiamicpartnerco.turbotraffic-app@6.x'
@@ -153,12 +152,11 @@ export const loadFleetTelemetrySettings = async ({
       settings = parseSettings(
         await apps.getAppSettings(process.env.VTEX_APP_ID ?? APP_AT_MAJOR)
       )
-    } catch (error) {
+    } catch {
       try {
         logger.warn({
           event: 'observability.settings_unavailable',
           account,
-          errorFingerprint: errorFingerprint(error),
         })
       } catch {
         // Logger failures cannot affect route behavior.

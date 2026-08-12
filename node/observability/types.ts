@@ -1,46 +1,94 @@
-import type { CatalogProxyRoute } from '../contracts/catalogProxy'
+import type {
+  CatalogProxyOperation,
+  CatalogProxyRoute,
+} from '../contracts/catalogProxy'
 
-export type RouteTemplate =
-  | 'legacy.version'
-  | 'legacy.keyword'
-  | 'legacy.xml'
-  | 'legacy.sitemap'
-  | CatalogProxyRoute
+export const LEGACY_ROUTES = [
+  'legacy.version',
+  'legacy.keyword',
+  'legacy.xml',
+  'legacy.sitemap',
+] as const
 
-export type Dependency =
-  | 'none'
-  | 'turbotraffic'
-  | 'catalog'
-  | 'messages'
-  | 'telemetry_ingress'
+export type LegacyRoute = (typeof LEGACY_ROUTES)[number]
+export type RouteTemplate = LegacyRoute | CatalogProxyRoute
 
-export type TelemetryOutcome =
-  | 'success'
-  | 'fallback_redirect'
-  | 'upstream_error'
-  | 'timeout'
-  | 'auth_denied'
-  | 'local_rate_limited'
-  | 'upstream_rate_limited'
-  | 'validation_error'
-  | 'internal_error'
+export const LEGACY_OPERATIONS = [
+  'version.get',
+  'keyword.get',
+  'xml.get',
+  'sitemap.get',
+] as const
 
-export type ErrorKind =
-  | 'none'
-  | 'authentication'
-  | 'authorization'
-  | 'validation'
-  | 'rate_limit'
-  | 'timeout'
-  | 'upstream'
-  | 'internal'
+export type LegacyOperation = (typeof LEGACY_OPERATIONS)[number]
+export type TelemetryOperation = LegacyOperation | CatalogProxyOperation
 
-export type StatusClass = '1xx' | '2xx' | '3xx' | '4xx' | '5xx' | 'unknown'
+export const DEPENDENCIES = [
+  'none',
+  'turbotraffic',
+  'catalog',
+  'messages',
+  'telemetry_ingress',
+] as const
 
-export type WorkspaceClass =
-  | 'master'
-  | 'production_workspace'
-  | 'development_workspace'
+export type Dependency = (typeof DEPENDENCIES)[number]
+
+export const TELEMETRY_OUTCOMES = [
+  'success',
+  'fallback_redirect',
+  'upstream_error',
+  'timeout',
+  'auth_denied',
+  'local_rate_limited',
+  'upstream_rate_limited',
+  'validation_error',
+  'internal_error',
+] as const
+
+export type TelemetryOutcome = (typeof TELEMETRY_OUTCOMES)[number]
+
+export const ERROR_KINDS = [
+  'none',
+  'authentication',
+  'authorization',
+  'validation',
+  'rate_limit',
+  'timeout',
+  'upstream',
+  'internal',
+] as const
+
+export type ErrorKind = (typeof ERROR_KINDS)[number]
+
+export const STATUS_CLASSES = [
+  '1xx',
+  '2xx',
+  '3xx',
+  '4xx',
+  '5xx',
+  'unknown',
+] as const
+
+export type StatusClass = (typeof STATUS_CLASSES)[number]
+
+export const WORKSPACE_CLASSES = [
+  'master',
+  'production_workspace',
+  'development_workspace',
+] as const
+
+export type WorkspaceClass = (typeof WORKSPACE_CLASSES)[number]
+
+export const TELEMETRY_EVENT_NAMES = [
+  'request.completed',
+  'dependency.completed',
+  'telemetry.dropped',
+] as const
+
+export type TelemetryEventName = (typeof TELEMETRY_EVENT_NAMES)[number]
+
+export const TELEMETRY_METHODS = ['GET', 'POST', 'OTHER'] as const
+export type TelemetryMethod = (typeof TELEMETRY_METHODS)[number]
 
 export interface LoggerLike {
   debug(message: unknown): void
@@ -51,12 +99,12 @@ export interface LoggerLike {
 
 export interface RequestObservation {
   route: RouteTemplate
-  operation: string
+  operation: TelemetryOperation
   outcome: TelemetryOutcome
   status: number
   upstreamStatus?: number
   errorKind?: ErrorKind
-  error?: unknown
+  failed: boolean
 }
 
 export interface DependencyObservation extends RequestObservation {
@@ -84,16 +132,16 @@ export interface FleetTelemetryContext
   workspaceClass: WorkspaceClass
 }
 
-export interface SanitizedTelemetryEvent {
+export interface FleetTelemetryEvent {
   schemaVersion: 1
   timestamp: string
-  event: 'request.completed' | 'dependency.completed' | 'telemetry.dropped'
+  event: TelemetryEventName
   account: string
   workspaceClass: WorkspaceClass
   appVersion: string
   route: RouteTemplate
-  method: string
-  operation: string
+  method: TelemetryMethod
+  operation: TelemetryOperation
   dependency: Dependency
   outcome: TelemetryOutcome
   status: number
@@ -101,7 +149,6 @@ export interface SanitizedTelemetryEvent {
   upstreamStatus?: number
   durationMs: number
   errorKind: ErrorKind
-  errorFingerprint?: string
   correlationId: string
   traceId?: string
   spanId?: string
@@ -111,5 +158,5 @@ export interface SanitizedTelemetryEvent {
 
 export interface FleetTelemetryExporter {
   enabled: boolean
-  export(event: SanitizedTelemetryEvent): Promise<boolean>
+  export(event: FleetTelemetryEvent): Promise<boolean>
 }

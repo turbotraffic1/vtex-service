@@ -6,8 +6,8 @@ import {
   materializeTelemetryEvent,
 } from '../../observability/dispatcher'
 import type {
+  FleetTelemetryEvent,
   FleetTelemetryExporter,
-  SanitizedTelemetryEvent,
 } from '../../observability/types'
 
 const FIRST_ID = '019ff71c-dc83-7a32-a82a-8f391a7e546a'
@@ -16,7 +16,7 @@ const SECOND_ID = '019ff71c-dc83-7a32-a82a-8f391a7e546b'
 const event = (
   correlationId: string,
   account = 'store'
-): SanitizedTelemetryEvent => ({
+): FleetTelemetryEvent => ({
   schemaVersion: 1,
   timestamp: '2026-08-12T00:00:00.000Z',
   event: 'request.completed',
@@ -212,11 +212,25 @@ describe('fleet telemetry dispatcher', () => {
       productId: 123,
     })
 
-    const queued = materializeTelemetryEvent(source as SanitizedTelemetryEvent)
+    const queued = materializeTelemetryEvent(source as FleetTelemetryEvent)
 
     assert.ok(queued)
     assert.equal('requestContext' in queued.event, false)
     assert.equal('productId' in queued.event, false)
     assert.doesNotMatch(JSON.stringify(queued.event), /secret|productId|123/)
+  })
+
+  it('fails open when an allowed field contains a malformed value', () => {
+    const malformed = {
+      ...event(FIRST_ID),
+      operation: { nested: 'value' },
+    } as unknown as FleetTelemetryEvent
+
+    let materialized: ReturnType<typeof materializeTelemetryEvent> | null = null
+
+    assert.doesNotThrow(() => {
+      materialized = materializeTelemetryEvent(malformed)
+    })
+    assert.equal(materialized, undefined)
   })
 })

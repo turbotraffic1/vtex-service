@@ -147,7 +147,7 @@ export const catalogProxyBoundary = (operation: CatalogProxyOperation) =>
       observation?.mark({
         ...errorObservation,
         status: proxyError.status,
-        error,
+        failed: true,
       })
 
       recordProxyRejection(route, proxyError, errorObservation)

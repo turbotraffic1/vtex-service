@@ -1,7 +1,7 @@
 import type { InstanceOptions, IOContext } from '@vtex/api'
 import { ExternalClient } from '@vtex/api'
 
-import { withSanitizedClientTelemetry } from './sanitizedClientOptions'
+import { withoutAutomaticClientTracing } from './clientOptions'
 
 interface GetXml {
   success: boolean
@@ -12,7 +12,7 @@ export default class XmlFetcher extends ExternalClient {
     super(
       'https://api.turbotraffic.com/',
       context,
-      withSanitizedClientTelemetry({ ...options })
+      withoutAutomaticClientTracing({ ...options })
     )
   }
 

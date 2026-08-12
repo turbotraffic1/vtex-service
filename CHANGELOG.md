@@ -5,7 +5,7 @@
 ### Added
 
 - Authenticated, account-bound read-only proxy for Catalog, offers, and translations.
-- Native VTEX diagnostics plus optional sanitized fleet telemetry.
+- Native VTEX diagnostics plus optional fixed-field fleet telemetry.
 - Grafana dashboards, alert rules, operations runbook, and automated contract/security tests.
 
 ### Changed

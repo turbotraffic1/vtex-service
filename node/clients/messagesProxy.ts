@@ -2,7 +2,7 @@ import type { IOContext, InstanceOptions } from '@vtex/api'
 import { AppGraphQLClient } from '@vtex/api'
 
 import type { TranslateMessagesArgs } from '../contracts/catalogProxy'
-import { withSanitizedClientTelemetry } from './sanitizedClientOptions'
+import { withoutAutomaticClientTracing } from './clientOptions'
 
 const MESSAGES_TIMEOUT_MS = 10_000
 const MESSAGES_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -46,7 +46,7 @@ export default class MessagesProxyClient extends AppGraphQLClient {
     super(
       'vtex.messages@1',
       context,
-      withSanitizedClientTelemetry({
+      withoutAutomaticClientTracing({
         ...options,
         retries: 0,
         timeout: MESSAGES_TIMEOUT_MS,

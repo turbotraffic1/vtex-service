@@ -102,7 +102,7 @@
     },
     {
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-      "description": "Inspect sanitized upstream_rate_limited completion events. The sync engine receives Retry-After directly in the proxy response; it is intentionally absent from fleet telemetry.",
+      "description": "Inspect fixed-field upstream_rate_limited completion events. The sync engine receives Retry-After directly in the proxy response; it is intentionally absent from fleet telemetry.",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "id": 4,
       "options": {

@@ -26,12 +26,12 @@
       },
       "targets": [
         {
-          "expr": "sum by (errorFingerprint) (count_over_time({service_name=\"turbotraffic-vtex\"} | json | account=~\"$account\" | outcome!=\"success\" [$__interval]))",
-          "legendFormat": "{{errorFingerprint}}",
+          "expr": "sum by (errorKind, outcome) (count_over_time({service_name=\"turbotraffic-vtex\"} | json | account=~\"$account\" | route=~\"$route\" | outcome!=\"success\" [$__interval]))",
+          "legendFormat": "{{errorKind}} / {{outcome}}",
           "refId": "A"
         }
       ],
-      "title": "Error fingerprint frequency",
+      "title": "Error kind and outcome frequency",
       "type": "timeseries"
     },
     {
@@ -54,7 +54,7 @@
           "refId": "A"
         }
       ],
-      "title": "Sanitized errors (traceId and correlationId included)",
+      "title": "Fixed-field errors (traceId and correlationId included)",
       "type": "logs"
     },
     {

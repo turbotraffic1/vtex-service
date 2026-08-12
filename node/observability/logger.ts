@@ -3,20 +3,13 @@ import { createHmac, randomBytes } from 'crypto'
 import type {
   FleetTelemetryContext,
   CompletedObservation,
+  FleetTelemetryEvent,
   LoggerLike,
-  SanitizedTelemetryEvent,
 } from './types'
-import { errorFingerprint, sanitizeError, sanitizeTelemetry } from './redaction'
 import {
-  newCorrelationId,
-  normalizeAccount,
-  normalizeAppVersion,
-  normalizeCorrelationId,
-  normalizeRequestId,
-  normalizeSpanId,
-  normalizeTraceId,
-  statusClass,
-} from './context'
+  normalizeTelemetryMethod,
+  projectFleetTelemetryEvent,
+} from './telemetryEvent'
 
 const SLOW_REQUEST_MS = 3000
 const SUCCESS_SAMPLE_RATE = 0.1
@@ -50,7 +43,7 @@ interface EventInput {
   context: FleetTelemetryContext
   observation: CompletedObservation
   durationMs: number
-  event?: SanitizedTelemetryEvent['event']
+  event?: FleetTelemetryEvent['event']
 }
 
 interface LogObservationInput extends EventInput {
@@ -113,54 +106,46 @@ export const clearObservationLogLimiters = (): void => {
 
 export const observationLogLimiterSize = (): number => retainedLogLimiters.size
 
-export const toSanitizedEvent = ({
+export const toFleetTelemetryEvent = ({
   context,
   observation,
   durationMs,
   event = 'request.completed',
-}: EventInput): SanitizedTelemetryEvent => {
+}: EventInput): FleetTelemetryEvent => {
   const errorKind = observation.errorKind ?? 'none'
-  const traceId = normalizeTraceId(context.traceId)
-  const spanId = normalizeSpanId(context.spanId)
-  const parentSpanId = normalizeSpanId(context.parentSpanId)
-  const requestId = normalizeRequestId(context.requestId)
 
-  return sanitizeTelemetry({
+  return projectFleetTelemetryEvent({
     schemaVersion: 1,
     timestamp: new Date().toISOString(),
     event,
-    account: normalizeAccount(context.account),
+    account: context.account,
     workspaceClass: context.workspaceClass,
-    appVersion: normalizeAppVersion(context.appVersion),
+    appVersion: context.appVersion,
     route: observation.route,
-    method: context.method,
+    method: normalizeTelemetryMethod(context.method),
     operation: observation.operation,
     dependency: 'dependency' in observation ? observation.dependency : 'none',
     outcome: observation.outcome,
     status: observation.status,
-    statusClass: statusClass(observation.status),
-    ...(observation.upstreamStatus
+    statusClass: 'unknown',
+    ...(observation.upstreamStatus !== undefined
       ? { upstreamStatus: observation.upstreamStatus }
       : {}),
     durationMs: Math.round(durationMs * 1000) / 1000,
     errorKind,
-    ...(observation.error
-      ? { errorFingerprint: errorFingerprint(observation.error) }
-      : {}),
-    correlationId:
-      normalizeCorrelationId(context.correlationId) ?? newCorrelationId(),
-    ...(traceId ? { traceId } : {}),
-    ...(spanId ? { spanId } : {}),
-    ...(parentSpanId ? { parentSpanId } : {}),
-    ...(requestId ? { requestId } : {}),
+    correlationId: context.correlationId,
+    ...(context.traceId ? { traceId: context.traceId } : {}),
+    ...(context.spanId ? { spanId: context.spanId } : {}),
+    ...(context.parentSpanId ? { parentSpanId: context.parentSpanId } : {}),
+    ...(context.requestId ? { requestId: context.requestId } : {}),
   })
 }
 
 export const logObservation = (
   { context, observation, durationMs, event: eventType }: LogObservationInput,
   now = Date.now()
-): SanitizedTelemetryEvent => {
-  const event = toSanitizedEvent({
+): FleetTelemetryEvent => {
+  const event = toFleetTelemetryEvent({
     context,
     observation,
     durationMs,
@@ -178,11 +163,8 @@ export const logObservation = (
         return event
       }
 
-      if (observation.error) {
-        context.logger.error({
-          ...event,
-          error: sanitizeError(observation.error),
-        })
+      if (observation.failed) {
+        context.logger.error(event)
       } else {
         context.logger.warn(event)
       }
