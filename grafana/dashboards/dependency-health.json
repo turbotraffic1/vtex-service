@@ -1,0 +1,144 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "title": "Fleet overview",
+      "type": "link",
+      "url": "/d/turbotraffic-vtex-fleet"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "sum by (dependency, operation, outcome) (rate(turbotraffic_vtex_upstream_requests_total{dependency=~\"$dependency\",account=~\"$account\"}[5m]))",
+          "legendFormat": "{{dependency}} / {{operation}} / {{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Dependency request outcomes",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "sum by (dependency) (rate(turbotraffic_vtex_upstream_requests_total{dependency=~\"$dependency\",account=~\"$account\",outcome!=\"success\"}[5m])) / clamp_min(sum by (dependency) (rate(turbotraffic_vtex_upstream_requests_total{dependency=~\"$dependency\",account=~\"$account\"}[5m])), 0.001)",
+          "legendFormat": "{{dependency}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Dependency error ratio",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 8 },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le, dependency) (rate(turbotraffic_vtex_upstream_request_duration_seconds_bucket{dependency=~\"$dependency\",account=~\"$account\"}[5m])))",
+          "legendFormat": "p50 {{dependency}}",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, dependency) (rate(turbotraffic_vtex_upstream_request_duration_seconds_bucket{dependency=~\"$dependency\",account=~\"$account\"}[5m])))",
+          "legendFormat": "p95 {{dependency}}",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, dependency) (rate(turbotraffic_vtex_upstream_request_duration_seconds_bucket{dependency=~\"$dependency\",account=~\"$account\"}[5m])))",
+          "legendFormat": "p99 {{dependency}}",
+          "refId": "C"
+        }
+      ],
+      "title": "Dependency latency p50 / p95 / p99",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["turbotraffic", "vtex", "dependency"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": true, "text": "All", "value": "$__all" },
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "definition": "label_values(turbotraffic_vtex_upstream_requests_total, account)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Account",
+        "multi": true,
+        "name": "account",
+        "options": [],
+        "query": {
+          "query": "label_values(turbotraffic_vtex_upstream_requests_total, account)",
+          "refId": "A"
+        },
+        "refresh": 1,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "current": { "selected": true, "text": "All", "value": "$__all" },
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "definition": "label_values(turbotraffic_vtex_upstream_requests_total, dependency)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Dependency",
+        "multi": true,
+        "name": "dependency",
+        "options": [],
+        "query": {
+          "query": "label_values(turbotraffic_vtex_upstream_requests_total, dependency)",
+          "refId": "B"
+        },
+        "refresh": 1,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": { "from": "now-6h", "to": "now" },
+  "timezone": "browser",
+  "title": "TurboTraffic VTEX — Dependency health",
+  "uid": "turbotraffic-vtex-dependencies",
+  "version": 1
+}

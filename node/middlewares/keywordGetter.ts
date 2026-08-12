@@ -1,3 +1,5 @@
+import { observeVtexDependency } from '../observability'
+
 export async function keywordGetter(
   ctx: Context,
   next: () => Promise<unknown>
@@ -16,7 +18,23 @@ export async function keywordGetter(
   if (typeof keyword === 'string') {
     try {
       const { data, errorRedirectUrl, success, isTemporal } =
-        await fetch.getHtml(keyword)
+        await observeVtexDependency(
+          ctx,
+          {
+            route: 'legacy.keyword',
+            operation: 'keyword.get',
+            dependency: 'turbotraffic',
+            classifyResult: (result) =>
+              result.success
+                ? { status: 200, outcome: 'success', errorKind: 'none' }
+                : {
+                    status: 200,
+                    outcome: 'upstream_error',
+                    errorKind: 'upstream',
+                  },
+          },
+          () => fetch.getHtml(keyword)
+        )
 
       if (!success) {
         if (isTemporal) {

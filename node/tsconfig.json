@@ -2,10 +2,11 @@
   "extends": "@vtex/tsconfig",
   "compilerOptions": {
     "noEmitOnError": false,
-    "lib": ["dom"],
+    "lib": ["es2022", "dom"],
     "module": "esnext",
     "moduleResolution": "node",
-    "target": "es2019"
+    "target": "es2022",
+    "types": ["node"]
   },
   "include": ["./typings/*.d.ts", "./**/*.tsx", "./**/*.ts"]
 }

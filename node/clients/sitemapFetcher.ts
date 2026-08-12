@@ -1,6 +1,8 @@
 import type { InstanceOptions, IOContext } from '@vtex/api'
 import { ExternalClient } from '@vtex/api'
 
+import { withSanitizedClientTelemetry } from './sanitizedClientOptions'
+
 interface GetHtml {
   data: string
   errorRedirectUrl: string
@@ -8,7 +10,11 @@ interface GetHtml {
 }
 export default class SitemapFetcher extends ExternalClient {
   constructor(context: IOContext, options?: InstanceOptions) {
-    super('https://api.turbotraffic.com/', context, options)
+    super(
+      'https://api.turbotraffic.com/',
+      context,
+      withSanitizedClientTelemetry({ ...options })
+    )
   }
 
   public async getSitemapHtml(): Promise<GetHtml> {

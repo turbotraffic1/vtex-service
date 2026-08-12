@@ -1,0 +1,357 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: turbotraffic-vtex-service-health
+    folder: TurboTraffic VTEX
+    interval: 1m
+    rules:
+      - uid: ttvtex-error-ratio
+        title: VTEX explicit error ratio is high
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 'TurboTraffic VTEX explicit error ratio exceeds 5%'
+          description: 'Account {{ $labels.account }} route {{ $labels.route }} has an explicit non-success outcome ratio above 5% with sufficient traffic.'
+          runbook_url: 'https://github.com/turbotraffic1/vtex-service/blob/main/docs/operations-runbook.md#error-ratio-or-5xx-alert'
+        labels:
+          severity: warning
+          service: turbotraffic-vtex
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: >-
+                sum by (account, route) (rate(turbotraffic_vtex_http_requests_total{outcome!="success"}[5m]))
+                /
+                clamp_min(sum by (account, route) (rate(turbotraffic_vtex_http_requests_total[5m])), 0.001)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: sum by (account, route) (increase(turbotraffic_vtex_http_requests_total[5m]))
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: { params: [0.05], type: gt }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { params: [], type: last }
+                  type: query
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > 0.05 && $B >= 20'
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: math
+
+      - uid: ttvtex-5xx-timeout
+        title: VTEX 5xx or timeout burst
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 'TurboTraffic VTEX has more than five 5xx/timeout outcomes in 5m'
+          description: 'Account {{ $labels.account }} route {{ $labels.route }} is failing.'
+          runbook_url: 'https://github.com/turbotraffic1/vtex-service/blob/main/docs/operations-runbook.md#error-ratio-or-5xx-alert'
+        labels:
+          severity: critical
+          service: turbotraffic-vtex
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: >-
+                sum by (account, route) (
+                  increase(turbotraffic_vtex_http_requests_total{status_class="5xx"}[5m])
+                  or
+                  increase(turbotraffic_vtex_http_requests_total{outcome="timeout",status_class!="5xx"}[5m])
+                )
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator: { params: [5], type: gt }
+                  operator: { type: and }
+                  query: { params: [B] }
+                  reducer: { params: [], type: last }
+                  type: query
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              reducer: last
+              refId: B
+              settings: { mode: dropNN }
+              type: reduce
+
+      - uid: ttvtex-request-p95
+        title: VTEX request p95 latency is high
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 'TurboTraffic VTEX request p95 exceeds 3 seconds'
+          description: 'Account {{ $labels.account }} route {{ $labels.route }} has sustained high latency with sufficient traffic.'
+          runbook_url: 'https://github.com/turbotraffic1/vtex-service/blob/main/docs/operations-runbook.md#request-latency-alert'
+        labels:
+          severity: warning
+          service: turbotraffic-vtex
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: >-
+                histogram_quantile(
+                  0.95,
+                  sum by (account, route, le) (
+                    rate(turbotraffic_vtex_http_request_duration_seconds_bucket[5m])
+                  )
+                )
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: sum by (account, route) (increase(turbotraffic_vtex_http_requests_total[5m]))
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > 3 && $B >= 20'
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: math
+
+      - uid: ttvtex-catalog-429-warning
+        title: VTEX Catalog upstream 429 ratio warning
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 'Catalog upstream 429 ratio exceeds 1%'
+          description: 'Pause or slow account {{ $labels.account }} synchronization and honor Retry-After.'
+          runbook_url: 'https://github.com/turbotraffic1/vtex-service/blob/main/docs/operations-runbook.md#catalog-429-alert'
+        labels:
+          severity: warning
+          service: turbotraffic-vtex
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: sum by (account) (rate(turbotraffic_vtex_upstream_requests_total{dependency="catalog",outcome="upstream_rate_limited"}[5m])) / clamp_min(sum by (account) (rate(turbotraffic_vtex_upstream_requests_total{dependency="catalog"}[5m])), 0.001)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: sum by (account) (increase(turbotraffic_vtex_upstream_requests_total{dependency="catalog"}[5m]))
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > 0.01 && $B >= 20'
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: math
+
+      - uid: ttvtex-catalog-429-critical
+        title: VTEX Catalog upstream 429 ratio critical
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 'Catalog upstream 429 ratio exceeds 5%'
+          description: 'Stop account {{ $labels.account }} synchronization until the VTEX quota window recovers.'
+          runbook_url: 'https://github.com/turbotraffic1/vtex-service/blob/main/docs/operations-runbook.md#catalog-429-alert'
+        labels:
+          severity: critical
+          service: turbotraffic-vtex
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: sum by (account) (rate(turbotraffic_vtex_upstream_requests_total{dependency="catalog",outcome="upstream_rate_limited"}[5m])) / clamp_min(sum by (account) (rate(turbotraffic_vtex_upstream_requests_total{dependency="catalog"}[5m])), 0.001)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: sum by (account) (increase(turbotraffic_vtex_upstream_requests_total{dependency="catalog"}[5m]))
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > 0.05 && $B >= 20'
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: math
+
+      - uid: ttvtex-auth-failures
+        title: VTEX catalog proxy auth denials
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 'More than twenty proxy authentication or authorization denials in 5m'
+          description: 'Investigate issuer clock, key rotation, or abusive traffic for account {{ $labels.account }}.'
+          runbook_url: 'https://github.com/turbotraffic1/vtex-service/blob/main/docs/operations-runbook.md#authentication-failure-alert'
+        labels:
+          severity: warning
+          service: turbotraffic-vtex
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: sum by (account) (increase(turbotraffic_vtex_http_requests_total{outcome="auth_denied"}[5m]))
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              reducer: last
+              refId: B
+              settings: { mode: dropNN }
+              type: reduce
+              conditions:
+                - evaluator: { params: [20], type: gt }
+                  operator: { type: and }
+                  query: { params: [B] }
+                  reducer: { params: [], type: last }
+                  type: query
+
+      - uid: ttvtex-release-regression
+        title: VTEX candidate version regression
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 'Candidate VTEX app version error ratio is at least twice the stable baseline'
+          description: 'Rollback or pause promotion of ${CANDIDATE_APP_VERSION}; compare route outcomes with ${BASELINE_APP_VERSION}.'
+          runbook_url: 'https://github.com/turbotraffic1/vtex-service/blob/main/docs/operations-runbook.md#release-regression-alert'
+        labels:
+          severity: critical
+          service: turbotraffic-vtex
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: sum(rate(turbotraffic_vtex_http_requests_total{app_version="${CANDIDATE_APP_VERSION}",outcome!="success"}[5m])) / clamp_min(sum(rate(turbotraffic_vtex_http_requests_total{app_version="${CANDIDATE_APP_VERSION}"}[5m])), 0.001)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: B
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: '${DS_PROMETHEUS}'
+            model:
+              datasource: { type: prometheus, uid: '${DS_PROMETHEUS}' }
+              editorMode: code
+              expr: sum(rate(turbotraffic_vtex_http_requests_total{app_version="${BASELINE_APP_VERSION}",outcome!="success"}[5m])) / clamp_min(sum(rate(turbotraffic_vtex_http_requests_total{app_version="${BASELINE_APP_VERSION}"}[5m])), 0.001)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: B
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A > 0.02 && $A > (2 * $B)'
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: math
+
+deleteRules: []

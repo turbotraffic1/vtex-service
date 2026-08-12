@@ -1,0 +1,125 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "title": "Fleet overview",
+      "type": "link",
+      "url": "/d/turbotraffic-vtex-fleet"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "sum by (app_version) (rate(turbotraffic_vtex_http_requests_total{account=~\"$account\",outcome!=\"success\"}[5m])) / clamp_min(sum by (app_version) (rate(turbotraffic_vtex_http_requests_total{account=~\"$account\"}[5m])), 0.001)",
+          "legendFormat": "{{app_version}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Explicit error ratio by version",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "sum by (app_version, outcome) (rate(turbotraffic_vtex_http_requests_total{account=~\"$account\"}[5m]))",
+          "legendFormat": "{{app_version}} / {{outcome}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Outcome mix by version",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 8 },
+      "id": 3,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le, app_version) (rate(turbotraffic_vtex_http_request_duration_seconds_bucket{account=~\"$account\"}[5m])))",
+          "legendFormat": "p50 {{app_version}}",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, app_version) (rate(turbotraffic_vtex_http_request_duration_seconds_bucket{account=~\"$account\"}[5m])))",
+          "legendFormat": "p95 {{app_version}}",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, app_version) (rate(turbotraffic_vtex_http_request_duration_seconds_bucket{account=~\"$account\"}[5m])))",
+          "legendFormat": "p99 {{app_version}}",
+          "refId": "C"
+        }
+      ],
+      "title": "Request latency by version",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["turbotraffic", "vtex", "release"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": true, "text": "All", "value": "$__all" },
+        "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+        "definition": "label_values(turbotraffic_vtex_http_requests_total, account)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Account",
+        "multi": true,
+        "name": "account",
+        "options": [],
+        "query": {
+          "query": "label_values(turbotraffic_vtex_http_requests_total, account)",
+          "refId": "A"
+        },
+        "refresh": 1,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": { "from": "now-24h", "to": "now" },
+  "timezone": "browser",
+  "title": "TurboTraffic VTEX — Release comparison",
+  "uid": "turbotraffic-vtex-release",
+  "version": 1
+}

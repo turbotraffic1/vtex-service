@@ -1,5 +1,23 @@
 # Changelog
 
+## [6.6.0] - 2026-08-12
+
+### Added
+
+- Authenticated, account-bound read-only proxy for Catalog, offers, and translations.
+- Native VTEX diagnostics plus optional sanitized fleet telemetry.
+- Grafana dashboards, alert rules, operations runbook, and automated contract/security tests.
+
+### Changed
+
+- Upgraded to VTEX Node builder 7.x, Node.js 20, TypeScript 5.5, and `@vtex/api` 7.x.
+- Corrected VTEX service limits and bounded legacy client retries/timeouts while preserving the four existing route contracts.
+
+### Security
+
+- Added short-lived Ed25519 JWT verification, account/scope binding, strict input allow-lists, and bounded local guards for proxy traffic.
+- Restricted outbound policies and prevented credentials or catalog payloads from entering fleet telemetry.
+
 ## [1.0.0] - 2023-05-11
 
 ### Added

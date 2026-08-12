@@ -1,0 +1,1 @@
+export { catalogProxyServiceRoutes } from './routes'
