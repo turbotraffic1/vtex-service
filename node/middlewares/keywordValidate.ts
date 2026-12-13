@@ -1,9 +1,17 @@
+const casaFerreteraLegacyKeywords = new Set([
+  'lijadoras-black--decker',
+  'lijadoras-orbitales-black--decker',
+  'taladro-percutor-black--decker-550-w-12-pulg-13-mm',
+  'taladros-inalambricos-black--decker-20v',
+])
+
 export async function keywordValidate(
   ctx: Context,
   next: () => Promise<unknown>
 ) {
   const {
     vtex: {
+      account,
       route: { params },
     },
     response,
@@ -29,7 +37,9 @@ export async function keywordValidate(
   }
 
   const regex = /^[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*$/
-  const validKeyword = regex.test(keyword)
+  const validKeyword =
+    regex.test(keyword) ||
+    (account === 'casaferretera' && casaFerreteraLegacyKeywords.has(keyword))
 
   if (!validKeyword) {
     response.status = 301
